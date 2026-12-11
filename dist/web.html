@@ -206,6 +206,29 @@ textarea.inp{min-height:96px;resize:vertical;line-height:1.5}
 (function () {
 'use strict';
 
+/* ------------------------------------------------------------ safe storage + crash screen */
+// Apps Script serves the page in a sandboxed iframe where localStorage can throw. Fall back quietly.
+const store = (function () {
+  const mem = {};
+  function pick(name) { try { const s = window[name]; const k = '__t'; s.setItem(k, '1'); s.removeItem(k); return s; } catch (e) { return null; } }
+  const s = pick('localStorage') || pick('sessionStorage');
+  return {
+    getItem(k) { try { if (s) return s.getItem(k); } catch (e) {} return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem(k, v) { try { if (s) { s.setItem(k, v); return; } } catch (e) {} mem[k] = String(v); },
+    removeItem(k) { try { if (s) s.removeItem(k); } catch (e) {} delete mem[k]; },
+  };
+})();
+function showCrash(msg) {
+  try {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font:13px/1.5 monospace;direction:ltr;white-space:pre-wrap;max-height:45vh;overflow:auto';
+    d.textContent = 'App error (send a screenshot):\n' + msg;
+    document.body.appendChild(d);
+  } catch (e) {}
+}
+window.addEventListener('error', (e) => showCrash((e.message || '') + (e.error && e.error.stack ? '\n' + e.error.stack : '')));
+window.addEventListener('unhandledrejection', (e) => showCrash('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
 /* ------------------------------------------------------------ constants */
 // INPATIENT column indexes (0-based)
 const K = { NAME:0, MOBILE:1, DOB:2, AGE:3, GENDER:4, WARD:5, DOA:6, ID:7, DX:8, HX:9, PROGRESS:10, PLAN:11, MEDS:12,
@@ -256,8 +279,8 @@ const ICON = {
 
 /* ---------------------------------------------------------------- state */
 const S = {
-  token: localStorage.getItem('ent_token') || '',
-  me: JSON.parse(localStorage.getItem('ent_me') || 'null'),
+  token: store.getItem('ent_token') || '',
+  me: JSON.parse(store.getItem('ent_me') || 'null'),
   ward: null, db: null, bx: null, wl: null, users: null,
   filter: 'all', dbq: { q: '', sort: 'date-desc', outcome: '', cat: '', year: '', bx: '', page: 0, sel: {} , list: '' },
   bxTab: 'pending', bxq: '', opsTab: 'today', imgCache: {}, meetIdx: 0, modal: false
@@ -296,7 +319,7 @@ async function api(action, data) {
     if (j.error === 'auth') { logout(true); throw new Error('انتهت الجلسة، ادخل الكود من جديد'); }
     throw new Error(j.error || 'خطأ');
   }
-  if (j.me) { S.me = j.me; localStorage.setItem('ent_me', JSON.stringify(j.me)); }
+  if (j.me) { S.me = j.me; store.setItem('ent_me', JSON.stringify(j.me)); }
   return j.data;
 }
 async function run(btn, fn) {
@@ -404,13 +427,13 @@ function viewLogin(err) {
       const r = await run(b, () => post({ action: 'login', code: $('#code').value }));
       if (!r.ok) return viewLogin(r.error);
       S.token = r.token; S.me = r.me;
-      localStorage.setItem('ent_token', r.token); localStorage.setItem('ent_me', JSON.stringify(r.me));
+      store.setItem('ent_token', r.token); store.setItem('ent_me', JSON.stringify(r.me));
       location.hash = '#ward'; route();
     } catch (e2) { viewLogin('ما في اتصال بالخادم'); }
   };
 }
 function logout(silent) {
-  S.token = ''; S.me = null; localStorage.removeItem('ent_token'); localStorage.removeItem('ent_me');
+  S.token = ''; S.me = null; store.removeItem('ent_token'); store.removeItem('ent_me');
   if (!silent) { location.hash = ''; }
   viewLogin();
 }
