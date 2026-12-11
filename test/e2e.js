@@ -6,11 +6,11 @@ const BASE = 'http://localhost:8787/';
   const b = await chromium.launch();
   const errors = [];
   const run = async (vp, tag) => {
-    const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: 1 });
+    const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: +(process.env.DSF || 1) });
     const p = await ctx.newPage();
     p.on('pageerror', e => errors.push(tag + ' pageerror: ' + e.message));
     p.on('console', m => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
-    const shot = async n => { await p.waitForTimeout(400); await p.screenshot({ path: `shots/${tag}-${n}.png`, fullPage: false }); };
+    const shot = async n => { await p.waitForTimeout(400); await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove())); await p.screenshot({ path: `shots/${tag}-${n}.png`, fullPage: false }); };
     await p.goto(BASE);
     await shot('login');
     await p.fill('#code', code); await p.click('button.b-pri');

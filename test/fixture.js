@@ -23,7 +23,7 @@ const INPATIENT = [
   P('هبة نمر سالم', '22', 'Female', '', '11/12/2026', 'Nasal polyps', 'Admitted for FESS.', '11/12/2026 Day 0 post full-house FESS, no complication', 'MAIN PLAN: FESS 11/12 (Dr. Shihab)', { 7: '409100000' }),
   P('علاء محمد درويش', '35', 'Male', '', '11/12/2026', 'CRS + concha bullosa', 'Admitted for FESS.', '', 'MAIN PLAN: FESS 11/12 (Dr. Shihab)'),
   ['حالات مشتركة - Tracheostomy cases'],
-  P('عبير رامي صالح', '21', 'Female', 'ICU', '23/11/2026', 'Supraglottitis, post urgent tracheostomy', 'urgent trach 23/11', '10/12/2026  17th day.', 'MAIN PLAN: Tracheostomy care (ICU)', { 14: '23/11: Urgent tracheostomy' }),
+  P('نور رامي صالح', '21', 'Female', 'ICU', '23/11/2026', 'Supraglottitis, post urgent tracheostomy', 'urgent trach 23/11', '10/12/2026  17th day.', 'MAIN PLAN: Tracheostomy care (ICU)', { 14: '23/11: Urgent tracheostomy' }),
 ];
 const DB_H = ["","mobile number","DOB","age","GENDER","WARD","DOA","ID`","FILE NUMBER","dignosis","PRESENTING EXAMINATION","LABS","IMAGING","DIAGNOSIS","ADMITTED BY","SURGERIES","BIOPSY","RESULT","CULTURE/ANTIBIOTICS ","OTHER TRATMENTS","DAILY PROGRESS","PLAN","DISCHARGE TO","DISCHARGE DATE","DISCHARGE BY","NOTES"];
 const DB = [DB_H];
@@ -36,7 +36,7 @@ for (let i = 0; i < 40; i++) {
 }
 DB[5][0] = 'هبة نمر سالم'; DB[5][7] = '409100000';
 const BX = [["NAME","Age","ID","Mobile","DIAGNOSIS","PROCEDURE","SPECIMEN","DATE SENT","STATUS","RESULT","RESULT DATE","NOTES"],
-  ['وجود عدنان', '36', '', '', 'Rt tonsillar mass', 'Rt tonsillectomy', 'Rt tonsil', '2/12/2026', 'Pending']];
+  ['سلمى خالد يونس', '36', '', '', 'Rt tonsillar mass', 'Rt tonsillectomy', 'Rt tonsil', '2/12/2026', 'Pending']];
 const WL = [["Timestamp","Patient Name","Patient Age","ID Number","Phone Number","Diagnosis","Surgery Needed","Scheduled by","Notes","Column 13","Status","Surgery Date","Comments"],
   ['12/15/2025 15:06:14', 'فادي حليب', '30', '', '0599000000', 'DNS', 'Septorhinoplasty', 'Herzalla', '', '', '', '', ''],
   ['12/17/2025 3:24:50', 'هبة نمر سالم', '22', '409100000', '059', 'Nasal polyps', 'FESS', 'A.hadi', '', '', '', '12/11/2026', '✔ Scheduled 11/12 - Dr. Shihab (وفد)'],
