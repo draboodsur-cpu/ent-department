@@ -12,7 +12,7 @@ const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>${css}</style></head><body><div id="app"><div id="boot" style="padding:40px 20px;text-align:center;font:15px sans-serif;color:#334">جاري التحميل…</div></div>
 <script>window.ENT_URL='%%URL%%';
-window.onerror=function(m,src,l,c,e){try{var d=document.createElement('div');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font:13px/1.5 monospace;direction:ltr;white-space:pre-wrap;max-height:45vh;overflow:auto';d.textContent='App error (send a screenshot):\n'+m+' @'+l+':'+c+(e&&e.stack?'\n'+e.stack:'');document.body.appendChild(d);}catch(x){}};
+window.onerror=function(m,src,l,c,e){try{var d=document.createElement('div');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font:13px/1.5 monospace;direction:ltr;white-space:pre-wrap;max-height:45vh;overflow:auto';d.textContent='App error (send a screenshot):\\n'+m+' @'+l+':'+c+(e&&e.stack?'\\n'+e.stack:'');document.body.appendChild(d);}catch(x){}};
 setTimeout(function(){var b=document.getElementById('boot');if(b)b.textContent='الكود ما اشتغل (boot). صوّر الشاشة وابعتها.';},6000);</script>
 <script>${js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 fs.mkdirSync(path.join(__dirname, '../dist'), { recursive: true });
