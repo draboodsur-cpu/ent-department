@@ -14,7 +14,7 @@ const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-
 <script>window.ENT_URL='%%URL%%';
 window.onerror=function(m,src,l,c,e){try{var d=document.createElement('div');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font:13px/1.5 monospace;direction:ltr;white-space:pre-wrap;max-height:45vh;overflow:auto';d.textContent='App error (send a screenshot):\\n'+m+' @'+l+':'+c+(e&&e.stack?'\\n'+e.stack:'');document.body.appendChild(d);}catch(x){}};
 setTimeout(function(){var b=document.getElementById('boot');if(b)b.textContent='الكود ما اشتغل (boot). صوّر الشاشة وابعتها.';},6000);</script>
-<script>${js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+<script>(function(){var b=atob('${Buffer.from(js + '\n//# sourceURL=app.js', 'utf8').toString('base64')}');var u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);(0,eval)(new TextDecoder('utf-8').decode(u));})();</script></body></html>`;
 fs.mkdirSync(path.join(__dirname, '../dist'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, '../dist/server.js'), server);
 fs.writeFileSync(path.join(__dirname, '../dist/web.html'), html);
