@@ -2,8 +2,8 @@ const assert = require('assert');
 const { makeContext } = require('./gas-mock');
 const fixture = require('./fixture');
 const SID = '1JDBEK-KFGjJabPP5Y7uaOzqPgYiFzhzZWOVhC7GB-jc', WID = '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc';
-// Friday 11/12/2026 22:00 Hebron
-const g = makeContext(fixture, { now: new Date('2026-12-11T20:00:00Z') });
+// Friday 11/12/2026 07:00 Hebron (before the meeting ends)
+const g = makeContext(fixture, { now: new Date('2026-12-11T05:00:00Z') });
 const IN = () => g.__books[SID].sheets['INPATIENT'].data;
 const col = (r, c) => (r[c - 1] ?? '');
 const names = () => IN().map(r => r[0]);

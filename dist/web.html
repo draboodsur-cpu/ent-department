@@ -495,7 +495,7 @@ function summarizeAlerts(list) {
   return Object.keys(c).map(k => c[k] + ' ' + (L[k] || k)).join(' · ');
 }
 function dayName(d) { return ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d.getDay()]; }
-function isMeetingDay(d) { const u = d.getDay() === 0 ? 7 : d.getDay(); return (S.ward.meetingDays || [1, 2, 3, 4, 6, 7]).includes(u); }
+function isMeetingDay(d) { const u = d.getDay() === 0 ? 7 : d.getDay(); return (S.ward.meetingDays || [1, 2, 3, 4, 5, 6, 7]).includes(u); }
 function nextMeetingLabel() {
   const now = new Date(); const t = today();
   const [h, m] = (S.ward.meetingEnd || '09:30').split(':').map(Number);

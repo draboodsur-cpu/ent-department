@@ -12,8 +12,8 @@ var CFG = {
   WAITLIST_ID: '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc',
   TZ: 'Asia/Hebron',
   MEETING_END: '09:30',
-  // Days with a morning meeting (1 = Monday ... 7 = Sunday). Friday has no meeting.
-  MEETING_DAYS: [1, 2, 3, 4, 6, 7],
+  // Days with a morning meeting (1 = Monday ... 7 = Sunday). Every day, Friday included.
+  MEETING_DAYS: [1, 2, 3, 4, 5, 6, 7],
   IMAGE_FOLDER: 'ENT Department app - images',
   IN: 'INPATIENT', DB: 'ENT DATABASE', BX: 'PENDING BIOPSY',
   USERS: 'APP_USERS', LOG: 'APP_LOG', IMAGES: 'APP_IMAGES', LISTS: 'APP_LISTS',
