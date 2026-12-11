@@ -1,0 +1,995 @@
+/**
+ * ENT Department app — server (Google Apps Script web app).
+ * The ENT DEPARTMENT Google Sheet stays the database. This script reads and
+ * writes it for the web app, with personal login codes and an audit log.
+ *
+ * Setup (once): paste this file in a new Apps Script project, run setup(),
+ * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+ */
+
+var CFG = {
+  SHEET_ID: '1JDBEK-KFGjJabPP5Y7uaOzqPgYiFzhzZWOVhC7GB-jc',
+  WAITLIST_ID: '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc',
+  TZ: 'Asia/Hebron',
+  MEETING_END: '09:30',
+  // Days with a morning meeting (1 = Monday ... 7 = Sunday). Friday has no meeting.
+  MEETING_DAYS: [1, 2, 3, 4, 6, 7],
+  IMAGE_FOLDER: 'ENT Department app - images',
+  IN: 'INPATIENT', DB: 'ENT DATABASE', BX: 'PENDING BIOPSY',
+  USERS: 'APP_USERS', LOG: 'APP_LOG', IMAGES: 'APP_IMAGES', LISTS: 'APP_LISTS',
+  TASKS: 'APP_TASKS', META: 'APP_META'
+};
+
+// INPATIENT columns (1-based)
+var C = { NAME:1, MOBILE:2, DOB:3, AGE:4, GENDER:5, WARD:6, DOA:7, ID:8, DX:9, HX:10, PROGRESS:11, PLAN:12,
+  MEDS:13, ADMBY:14, SURG:15, LABS:16, IMAGING:17, BIOPSY:18, RESULT:19, CULTURE:20, OTHER:21, DISTO:22,
+  DISDATE:23, LP:24, NOTES:25, APPID:26 };
+var IN_COLS = 26;
+// ENT DATABASE columns (1-based). A..Z exist; AA..AD added by setup().
+var D = { NAME:1, MOBILE:2, DOB:3, AGE:4, GENDER:5, WARD:6, DOA:7, ID:8, FILE:9, HX:10, EXAM:11, LABS:12,
+  IMAGING:13, DX:14, ADMBY:15, SURG:16, BIOPSY:17, RESULT:18, CULTURE:19, OTHER:20, PROGRESS:21, PLAN:22,
+  DISTO:23, DISDATE:24, DISBY:25, NOTES:26, OUTCOME:27, CATEGORY:28, APPID:29, BXDONE:30 };
+var DB_COLS = 30;
+// PENDING BIOPSY columns
+var B = { NAME:1, AGE:2, ID:3, MOBILE:4, DX:5, PROC:6, SPEC:7, SENT:8, STATUS:9, RESULT:10, RDATE:11, NOTES:12, IMAGE:13, APPID:14 };
+var BX_COLS = 14;
+
+var SECTIONS = [
+  { key: 'new',   title: 'دخول جديد',  empty: 'لا يوجد دخول جديد' },
+  { key: 'dept',  title: 'حالات القسم' },
+  { key: 'ops',   title: 'حالات العمليات', empty: 'لا يوجد حالات عمليات' },
+  { key: 'wafd',  title: 'عمليات الوفد' },
+  { key: 'trach', title: 'حالات مشتركة - Tracheostomy cases' }
+];
+
+var APP_TABS = {
+  APP_USERS: ['id', 'name', 'role', 'codeHash', 'active', 'created', 'lastSeen'],
+  APP_LOG: ['time', 'user', 'action', 'patient', 'details'],
+  APP_IMAGES: ['id', 'patient', 'fileId', 'caption', 'date', 'by', 'kind'],
+  APP_LISTS: ['list', 'patient', 'name', 'note', 'by', 'date'],
+  APP_TASKS: ['id', 'patient', 'name', 'text', 'assignee', 'status', 'by', 'created', 'doneBy', 'doneAt'],
+  APP_META: ['patient', 'json', 'updated']
+};
+
+/* ------------------------------------------------------------------ setup */
+
+function setup() {
+  var ss = ss_();
+  Object.keys(APP_TABS).forEach(function (t) {
+    var sh = ss.getSheetByName(t);
+    if (!sh) {
+      sh = ss.insertSheet(t);
+      sh.getRange(1, 1, 1, APP_TABS[t].length).setValues([APP_TABS[t]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      sh.hideSheet();
+    }
+  });
+  var inS = ss.getSheetByName(CFG.IN);
+  if (!inS.getRange(1, C.APPID).getValue()) inS.getRange(1, C.APPID).setValue('APP ID');
+  inS.hideColumns(C.APPID);
+  var db = ss.getSheetByName(CFG.DB);
+  var extra = [['OUTCOME', 'CATEGORY', 'APP ID', 'BIOPSY DONE']];
+  if (db.getMaxColumns() < DB_COLS) db.insertColumnsAfter(db.getMaxColumns(), DB_COLS - db.getMaxColumns());
+  if (!db.getRange(1, D.OUTCOME).getValue()) db.getRange(1, D.OUTCOME, 1, 4).setValues(extra).setFontWeight('bold');
+  var bx = ss.getSheetByName(CFG.BX);
+  if (bx.getMaxColumns() < BX_COLS) bx.insertColumnsAfter(bx.getMaxColumns(), BX_COLS - bx.getMaxColumns());
+  if (!bx.getRange(1, B.IMAGE).getValue()) bx.getRange(1, B.IMAGE, 1, 2).setValues([['RESULT IMAGE', 'APP ID']]).setFontWeight('bold');
+  bx.hideColumns(B.APPID);
+
+  var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('SECRET')) p.setProperty('SECRET', Utilities.getUuid() + Utilities.getUuid());
+  folder_();
+
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('rollover').timeBased().atHour(9).nearMinute(35).everyDays(1).inTimezone(CFG.TZ).create();
+
+  var users = rows_(CFG.USERS);
+  if (!users.some(function (u) { return u.role === 'admin' && String(u.active) === 'true'; })) {
+    var code = addUser_('د. عبد الهادي صيام', 'admin');
+    Logger.log('ADMIN LOGIN CODE: ' + code);
+    return 'Admin login code: ' + code;
+  }
+  return 'Setup done';
+}
+
+/* ---------------------------------------------------------------- routing */
+
+function doGet() {
+  return json_({ ok: true, app: 'ENT department', time: now_() });
+}
+
+function doPost(e) {
+  var req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad request' }); }
+  try {
+    if (req.action === 'login') return json_(login_(req.code));
+    var user = auth_(req.token);
+    if (!user) return json_({ ok: false, error: 'auth' });
+    var fn = API[req.action];
+    if (!fn) return json_({ ok: false, error: 'unknown action' });
+    var out = fn(req.data || {}, user);
+    return json_({ ok: true, data: out, me: { id: user.id, name: user.name, role: user.role } });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+var API = {
+  ward: function (d, u) { maybeRollover_(); return ward_(); },
+  database: function (d, u) { return database_(); },
+  biopsies: function (d, u) { return biopsies_(); },
+  waitlist: function (d, u) { return waitlist_(); },
+  admit: function (d, u) { return locked_(function () { return admit_(d, u); }); },
+  edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
+  note: function (d, u) { return locked_(function () { return note_(d, u); }); },
+  plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
+  operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
+  discharge: function (d, u) { return locked_(function () { return discharge_(d, u); }); },
+  moveSection: function (d, u) { return locked_(function () { return moveSection_(d, u); }); },
+  biopsyResult: function (d, u) { return locked_(function () { return biopsyResult_(d, u); }); },
+  biopsyAdd: function (d, u) { return locked_(function () { return biopsyAdd_(d, u); }); },
+  dbEdit: function (d, u) { return locked_(function () { return dbEdit_(d, u); }); },
+  uploadImage: function (d, u) { return locked_(function () { return uploadImage_(d, u); }); },
+  image: function (d, u) { return image_(d); },
+  deleteImage: function (d, u) { return locked_(function () { return deleteImage_(d, u); }); },
+  listAdd: function (d, u) { return locked_(function () { return listAdd_(d, u); }); },
+  listRemove: function (d, u) { return locked_(function () { return listRemove_(d, u); }); },
+  taskAdd: function (d, u) { return locked_(function () { return taskAdd_(d, u); }); },
+  taskDone: function (d, u) { return locked_(function () { return taskDone_(d, u); }); },
+  users: function (d, u) { admin_(u); return rows_(CFG.USERS).map(function (x) { return { id: x.id, name: x.name, role: x.role, active: String(x.active) === 'true', created: x.created, lastSeen: x.lastSeen }; }); },
+  userAdd: function (d, u) { admin_(u); return locked_(function () { var c = addUser_(req_(d.name, 'الاسم'), d.role || 'resident'); log_(u, 'user add', '', d.name + ' (' + (d.role || 'resident') + ')'); return { code: c }; }); },
+  userReset: function (d, u) { admin_(u); return locked_(function () { return { code: userReset_(d.id, u) }; }); },
+  userActive: function (d, u) { admin_(u); return locked_(function () { return userActive_(d.id, d.active, u); }); },
+  log: function (d, u) { admin_(u); var r = rows_(CFG.LOG); return r.slice(-300).reverse(); },
+  rollover: function (d, u) { admin_(u); return locked_(function () { return rollover(true); }); }
+};
+
+/* ------------------------------------------------------------------ auth */
+
+function login_(code) {
+  code = String(code || '').trim();
+  if (!code) return { ok: false, error: 'اكتب الكود' };
+  var h = hash_(code);
+  var sh = sheet_(CFG.USERS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (vals[i][3] === h) {
+      if (String(vals[i][4]) !== 'true') return { ok: false, error: 'الكود موقوف' };
+      sh.getRange(i + 1, 7).setValue(now_());
+      var id = vals[i][0];
+      var ver = PropertiesService.getScriptProperties().getProperty('V_' + id) || '0';
+      var token = id + '.' + ver + '.' + sign_(id + '.' + ver);
+      return { ok: true, token: token, me: { id: id, name: vals[i][1], role: vals[i][2] } };
+    }
+  }
+  Utilities.sleep(800);
+  return { ok: false, error: 'الكود غلط' };
+}
+
+function auth_(token) {
+  if (!token) return null;
+  var parts = String(token).split('.');
+  if (parts.length !== 3) return null;
+  if (sign_(parts[0] + '.' + parts[1]) !== parts[2]) return null;
+  var ver = PropertiesService.getScriptProperties().getProperty('V_' + parts[0]) || '0';
+  if (ver !== parts[1]) return null;
+  var cache = CacheService.getScriptCache(), key = 'u_' + parts[0], c = cache.get(key);
+  var u = c ? JSON.parse(c) : null;
+  if (!u) {
+    u = rows_(CFG.USERS).filter(function (x) { return x.id === parts[0]; })[0];
+    if (!u) return null;
+    u = { id: u.id, name: u.name, role: u.role, active: String(u.active) === 'true' };
+    cache.put(key, JSON.stringify(u), 300);
+  }
+  return u.active ? u : null;
+}
+
+function admin_(u) { if (u.role !== 'admin') throw new Error('للمسؤول فقط'); }
+
+function addUser_(name, role) {
+  var code = newCode_();
+  var id = 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1000);
+  sheet_(CFG.USERS).appendRow([id, name, role, hash_(code), 'true', now_(), '']);
+  return code;
+}
+
+function userReset_(id, admin) {
+  var sh = sheet_(CFG.USERS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] === id) {
+    var code = newCode_();
+    sh.getRange(i + 1, 4).setValue(hash_(code));
+    bumpVersion_(id);
+    log_(admin, 'user code reset', '', vals[i][1]);
+    return code;
+  }
+  throw new Error('user not found');
+}
+
+function userActive_(id, active, admin) {
+  var sh = sheet_(CFG.USERS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] === id) {
+    if (id === admin.id && !active) throw new Error('ما بتقدر توقف حسابك');
+    sh.getRange(i + 1, 5).setValue(active ? 'true' : 'false');
+    bumpVersion_(id);
+    log_(admin, active ? 'user enabled' : 'user disabled', '', vals[i][1]);
+    return true;
+  }
+  throw new Error('user not found');
+}
+
+function bumpVersion_(id) {
+  var p = PropertiesService.getScriptProperties();
+  p.setProperty('V_' + id, String(Number(p.getProperty('V_' + id) || 0) + 1));
+  CacheService.getScriptCache().remove('u_' + id);
+}
+
+function newCode_() {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
+  for (var i = 0; i < 8; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+  return s.slice(0, 4) + '-' + s.slice(4);
+}
+
+function hash_(code) {
+  var norm = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return 'h:' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, norm + '|' + secret_()));
+}
+function sign_(s) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret_())).replace(/=+$/, '');
+}
+function secret_() {
+  var s = PropertiesService.getScriptProperties().getProperty('SECRET');
+  if (!s) throw new Error('run setup() first');
+  return s;
+}
+
+/* ------------------------------------------------------------ ward (read) */
+
+function readInpatient_() {
+  var sh = sheet_(CFG.IN);
+  var last = sh.getLastRow();
+  if (last < 3) return { sh: sh, rows: [] };
+  var vals = sh.getRange(1, 1, last, IN_COLS).getDisplayValues();
+  var out = [], section = null, sub = null, fixIds = [];
+  for (var i = 2; i < vals.length; i++) {        // from sheet row 3
+    var r = vals[i], a = String(r[0]).trim(), rowNo = i + 1;
+    var sec = sectionOf_(a, r);
+    if (sec) { section = sec; sub = null; out.push({ row: rowNo, type: 'header', section: sec, title: a }); continue; }
+    if (isSubHeader_(a, r)) { sub = a; out.push({ row: rowNo, type: 'sub', section: section, title: a, date: dateInText_(a) }); continue; }
+    if (!a && rowEmpty_(r)) continue;
+    if (/^لا يوجد/.test(a)) { out.push({ row: rowNo, type: 'empty', section: section, title: a }); continue; }
+    var id = r[C.APPID - 1];
+    if (!id) { id = newId_(); fixIds.push([rowNo, id]); }
+    out.push({ row: rowNo, type: 'patient', section: section, sub: sub, id: id, cells: r.slice(0, 25) });
+  }
+  fixIds.forEach(function (f) { sh.getRange(f[0], C.APPID).setValue(f[1]); });
+  return { sh: sh, rows: out };
+}
+
+function sectionOf_(a, r) {
+  if (!a || !restEmpty_(r)) return null;
+  for (var i = 0; i < SECTIONS.length; i++) {
+    var t = SECTIONS[i].title;
+    if (a === t || a.indexOf(t.split(' - ')[0]) === 0) return SECTIONS[i].key;
+  }
+  return null;
+}
+function isSubHeader_(a, r) { return a && restEmpty_(r) && /^عمليات\s/.test(a); }
+function restEmpty_(r) { for (var j = 1; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
+function rowEmpty_(r) { for (var j = 0; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
+
+function ward_() {
+  var data = readInpatient_();
+  var meta = metaAll_();
+  var imgs = imagesAll_();
+  var tasks = rows_(CFG.TASKS).filter(function (t) { return t.status !== 'done'; });
+  var patients = data.rows.filter(function (x) { return x.type === 'patient'; }).map(function (p) {
+    var m = meta[p.id] || {};
+    return { id: p.id, row: p.row, section: p.section, sub: p.sub, cells: p.cells, meta: m,
+      opDone: opDoneOf_(p.cells, m), needsOp: needsOperation_(p.section, p.cells, m), images: imgs[p.id] || [] };
+  });
+  return {
+    now: now_(), today: today_(), meetingEnd: CFG.MEETING_END, meetingDays: CFG.MEETING_DAYS,
+    layout: data.rows.filter(function (x) { return x.type !== 'patient'; }),
+    patients: patients, tasks: tasks
+  };
+}
+
+/* ------------------------------------------------------------- admission */
+
+function admit_(d, u) {
+  req_(d.name, 'الاسم'); req_(d.age, 'العمر'); req_(d.dx, 'التشخيص'); req_(d.meds, 'العلاج'); req_(d.ward, 'القسم / الغرفة');
+  req_(d.plan, 'الخطة');
+  var section = d.section || 'new';
+  if (section === 'ops' || section === 'wafd') req_(d.opDate, 'تاريخ العملية');
+  var doa = d.doa || today_();
+  var data = readInpatient_(), sh = data.sh;
+  var target = insertRowIn_(sh, data.rows, section);
+  var id = newId_();
+  var row = new Array(IN_COLS).fill('');
+  row[C.NAME - 1] = d.name.trim();
+  row[C.MOBILE - 1] = d.mobile || '';
+  row[C.DOB - 1] = d.dob || '';
+  row[C.AGE - 1] = d.age;
+  row[C.GENDER - 1] = d.gender || '';
+  row[C.WARD - 1] = d.ward;
+  row[C.DOA - 1] = doa;
+  row[C.ID - 1] = d.nid || '';
+  row[C.DX - 1] = d.dx.trim();
+  var hx = (d.hx || '').trim();
+  if (d.labs) hx += (hx ? ' ' : '') + 'Labs: ' + d.labs.trim().replace(/\.?$/, '.');
+  row[C.HX - 1] = hx;
+  row[C.MEDS - 1] = medsText_(d.meds);
+  row[C.ADMBY - 1] = d.admittedBy || u.name;
+  if (section === 'ops' || section === 'wafd') row[C.SURG - 1] = shortDate_(d.opDate) + ': ' + (d.opName || d.plan);
+  if (d.labs) row[C.LABS - 1] = shortDate_(doa) + ': ' + d.labs;
+  row[C.IMAGING - 1] = d.imaging || '';
+  row[C.CULTURE - 1] = d.culture || '';
+  row[C.NOTES - 1] = d.notes || '';
+  row[C.APPID - 1] = id;
+  sh.getRange(target, 1, 1, IN_COLS).setNumberFormat('@').setValues([row]);
+  setPlanRich_(sh.getRange(target, C.PLAN), d.plan, []);
+  styleRow_(sh, target);
+  var meta = { admittedAt: now_(), admittedBy: u.name, section: section };
+  if (d.opDate) meta.opPlanned = { date: d.opDate, name: d.opName || d.plan };
+  if (d.waitlistRow) meta.waitlistRow = d.waitlistRow;
+  if (d.category) meta.category = d.category;
+  metaSet_(id, meta);
+  log_(u, 'admit', d.name, section + ' / ' + d.dx);
+  return { id: id };
+}
+
+/** Inserts an empty row at the end of a section; removes its placeholder. Returns the sheet row number. */
+function insertRowIn_(sh, rows, section) {
+  var hdr = null, last = null, placeholder = null, next = null;
+  for (var i = 0; i < rows.length; i++) {
+    var x = rows[i];
+    if (x.type === 'header') { if (hdr && !next) next = x.row; if (x.section === section) hdr = x; continue; }
+    if (hdr && !next && x.section === section) { if (x.type === 'empty') placeholder = x.row; else last = x.row; }
+  }
+  if (!hdr) throw new Error('القسم مش موجود بالشيت: ' + section);
+  var after = last || hdr.row;
+  sh.insertRowAfter(after);
+  var target = after + 1;
+  if (placeholder) {
+    var p = placeholder >= target ? placeholder + 1 : placeholder;
+    sh.deleteRow(p);
+    if (p < target) target--;
+  }
+  return target;
+}
+
+function styleRow_(sh, r) {
+  var rg = sh.getRange(r, 1, 1, 25);
+  rg.setBackground('#ffffff').setFontColor('#000000').setFontWeight('normal').setFontSize(10)
+    .setVerticalAlignment('top').setWrap(true).setBorder(true, true, true, true, true, true, '#b7b7b7', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(r, C.NAME).setFontWeight('bold').setFontSize(11);
+  sh.getRange(r, C.DX).setFontWeight('bold').setFontSize(12).setFontColor('#1f3864');
+  sh.getRange(r, C.HX).setFontWeight('bold').setFontColor('#54196f');
+}
+
+function medsText_(m) {
+  var list = Array.isArray(m) ? m : String(m).split(/\n+/);
+  return list.map(function (x) { x = String(x).trim().replace(/^[-•]\s*/, ''); return x ? '- ' + x : ''; })
+    .filter(String).join('\n');
+}
+
+/* ------------------------------------------------------------ edit fields */
+
+var EDITABLE = { mobile: C.MOBILE, dob: C.DOB, age: C.AGE, gender: C.GENDER, ward: C.WARD, doa: C.DOA, nid: C.ID,
+  dx: C.DX, hx: C.HX, meds: C.MEDS, admittedBy: C.ADMBY, surgeries: C.SURG, labs: C.LABS, imaging: C.IMAGING,
+  biopsy: C.BIOPSY, result: C.RESULT, culture: C.CULTURE, other: C.OTHER, notes: C.NOTES, name: C.NAME };
+
+function edit_(d, u) {
+  var f = findRow_(d.id);
+  var changes = [];
+  Object.keys(d.fields || {}).forEach(function (k) {
+    var col = EDITABLE[k];
+    if (!col) return;
+    var v = d.fields[k];
+    if (k === 'meds') v = medsText_(v);
+    if ((k === 'name' || k === 'dx' || k === 'age' || k === 'ward') && !String(v).trim()) throw new Error('هذا الحقل إجباري');
+    f.sh.getRange(f.row, col).setValue(v);
+    changes.push(k);
+  });
+  if (d.meta) { var m = metaGet_(d.id); Object.keys(d.meta).forEach(function (k) { m[k] = d.meta[k]; }); metaSet_(d.id, m); changes.push('meta'); }
+  log_(u, 'edit', f.name, changes.join(', '));
+  return true;
+}
+
+/* ------------------------------------------------------- daily note (K) */
+
+function note_(d, u) {
+  req_(d.text, 'الملاحظة');
+  var date = d.date || today_();
+  var f = findRow_(d.id);
+  var cell = f.sh.getRange(f.row, C.PROGRESS);
+  var old = cell.getDisplayValue();
+  var text = longDate_(date) + '  ' + String(d.text).trim();
+  if (d.by) text += ' (' + d.by + ')';
+  setProgressRich_(cell, text, old);
+  if (d.planUpdate) appendPlan_(f.sh.getRange(f.row, C.PLAN), shortDate_(date) + ': ' + d.planUpdate.trim());
+  if (d.labs) appendLine_(f.sh.getRange(f.row, C.LABS), shortDate_(date) + ': ' + d.labs.trim());
+  if (d.culture) appendLine_(f.sh.getRange(f.row, C.CULTURE), shortDate_(date) + ': ' + d.culture.trim());
+  if (d.imaging) appendLine_(f.sh.getRange(f.row, C.IMAGING), shortDate_(date) + ': ' + d.imaging.trim());
+  var m = metaGet_(d.id);
+  if (d.cultureSent) { m.cultureSent = date; }
+  m.lastNote = date;
+  metaSet_(d.id, m);
+  log_(u, 'note', f.name, text.slice(0, 120));
+  return true;
+}
+
+function setProgressRich_(cell, newest, old) {
+  var full = old ? newest + '\n\n' + old : newest;
+  var black = SpreadsheetApp.newTextStyle().setBold(true).setForegroundColor('#000000').setFontSize(10).build();
+  var dateB = SpreadsheetApp.newTextStyle().setBold(true).build();
+  var gray = SpreadsheetApp.newTextStyle().setBold(false).setForegroundColor('#666666').setFontSize(9).build();
+  var b = SpreadsheetApp.newRichTextValue().setText(full).setTextStyle(0, newest.length, black);
+  if (old) {
+    var start = newest.length + 2;
+    b.setTextStyle(start, full.length, gray);
+    var re = /(^|\n)(\d{1,2}\/\d{1,2}\/\d{4})/g, m;
+    while ((m = re.exec(old)) !== null) {
+      var s = start + m.index + m[1].length;
+      b.setTextStyle(s, s + m[2].length, SpreadsheetApp.newTextStyle().setBold(true).setForegroundColor('#666666').setFontSize(9).build());
+    }
+  }
+  cell.setRichTextValue(b.build());
+}
+
+/* -------------------------------------------------------------- plan (L) */
+
+function plan_(d, u) {
+  var f = findRow_(d.id);
+  var cell = f.sh.getRange(f.row, C.PLAN);
+  if (d.main) {
+    var lines = cell.getDisplayValue().split('\n').filter(function (l) { return l && !/^MAIN PLAN:/i.test(l); });
+    setPlanRich_(cell, d.main, lines);
+  }
+  if (d.update) appendPlan_(cell, shortDate_(d.date || today_()) + ': ' + d.update.trim());
+  log_(u, 'plan', f.name, (d.main ? 'MAIN: ' + d.main + ' ' : '') + (d.update || ''));
+  return true;
+}
+
+function setPlanRich_(cell, main, updates) {
+  var first = 'MAIN PLAN: ' + String(main).replace(/^MAIN PLAN:\s*/i, '').trim();
+  var text = [first].concat(updates || []).join('\n');
+  var red = SpreadsheetApp.newTextStyle().setBold(true).setForegroundColor('#990000').build();
+  var plain = SpreadsheetApp.newTextStyle().setBold(false).setForegroundColor('#000000').build();
+  var b = SpreadsheetApp.newRichTextValue().setText(text).setTextStyle(0, text.length, plain).setTextStyle(0, first.length, red);
+  cell.setRichTextValue(b.build());
+}
+
+function appendPlan_(cell, line) {
+  var lines = cell.getDisplayValue().split('\n').filter(String);
+  var main = lines.filter(function (l) { return /^MAIN PLAN:/i.test(l); })[0];
+  var rest = lines.filter(function (l) { return !/^MAIN PLAN:/i.test(l); });
+  rest.push(line);
+  if (main) setPlanRich_(cell, main, rest); else cell.setValue(rest.join('\n'));
+}
+
+function appendLine_(cell, line) {
+  var v = cell.getDisplayValue();
+  cell.setValue(v ? v + '\n' + line : line);
+}
+
+/* --------------------------------------------------------------- operation */
+
+function operation_(d, u) {
+  var f = findRow_(d.id);
+  var m = metaGet_(d.id);
+  if (d.cancelled) {
+    req_(d.reason, 'سبب عدم إجراء العملية');
+    var cl = longDate_(d.date || today_()) + '  Operation not done: ' + d.reason.trim() + '.';
+    setProgressRich_(f.sh.getRange(f.row, C.PROGRESS), cl, f.sh.getRange(f.row, C.PROGRESS).getDisplayValue());
+    appendPlan_(f.sh.getRange(f.row, C.PLAN), shortDate_(d.date || today_()) + ': Operation not done (' + d.reason.trim() + ').');
+    m.opCancelled = { date: d.date || today_(), reason: d.reason, by: u.name };
+    metaSet_(d.id, m);
+    log_(u, 'operation cancelled', f.name, d.reason);
+    return true;
+  }
+  var procs = (d.procedures || []).map(function (x) { return String(x).trim(); }).filter(String);
+  if (!procs.length) throw new Error('اختار العمليات اللي انعملت');
+  req_(d.date, 'تاريخ العملية'); req_(d.surgeon, 'الجراح');
+  if (d.biopsy !== true && d.biopsy !== false) throw new Error('جاوب على سؤال الـ Biopsy');
+  if (d.biopsy) req_(d.specimen, 'نوع العينة');
+  var list = procs.join(', ');
+  var line = shortDate_(d.date) + ' Done: ' + list + '. Surgeon: ' + d.surgeon + (d.assistant ? ', assistant: ' + d.assistant : '') + '.';
+  appendLine_(f.sh.getRange(f.row, C.SURG), line);
+  var note = longDate_(d.date) + '  Day 0 post ' + list + (d.anesthesia ? ' under ' + d.anesthesia : '') + '.' +
+    (d.findings ? ' Findings: ' + d.findings.trim().replace(/\.?$/, '.') : '') +
+    (d.biopsy ? ' Specimen (' + d.specimen + ') sent for histopathology.' : '') +
+    (d.note ? ' ' + d.note.trim() : '');
+  setProgressRich_(f.sh.getRange(f.row, C.PROGRESS), note, f.sh.getRange(f.row, C.PROGRESS).getDisplayValue());
+  if (d.biopsy) {
+    appendLine_(f.sh.getRange(f.row, C.BIOPSY), shortDate_(d.date) + ': ' + d.specimen + ' (Pending)');
+    var c = f.cells;
+    sheet_(CFG.BX).appendRow([c[C.NAME - 1], c[C.AGE - 1], c[C.ID - 1], c[C.MOBILE - 1], c[C.DX - 1], list, d.specimen,
+      longDate_(d.date), 'Pending', '', '', '', '', d.id]);
+  }
+  m.ops = m.ops || [];
+  m.ops.push({ date: d.date, procedures: procs, surgeon: d.surgeon, assistant: d.assistant || '', biopsy: !!d.biopsy,
+    specimen: d.specimen || '', by: u.name, at: now_() });
+  m.opDone = d.date;
+  m.biopsyAnswered = true;
+  delete m.opCancelled;
+  metaSet_(d.id, m);
+  if (m.waitlistRow || f.section === 'wafd' || f.section === 'ops') { try { markWaitlistDone_(f.cells, d.date, m.waitlistRow); } catch (e) { log_(u, 'waitlist mark failed', f.name, String(e)); } }
+  log_(u, 'operation', f.name, line);
+  return true;
+}
+
+function markWaitlistDone_(cells, date, rowHint) {
+  var sh = SpreadsheetApp.openById(CFG.WAITLIST_ID).getSheetByName('Form Responses 1');
+  var vals = sh.getDataRange().getDisplayValues();
+  var name = norm_(cells[C.NAME - 1]), nid = String(cells[C.ID - 1]).replace(/\D/g, '');
+  var hit = -1;
+  for (var i = vals.length - 1; i >= 1; i--) {
+    if (rowHint && i + 1 === Number(rowHint)) { hit = i; break; }
+    var idOk = nid && nid.length >= 6 && String(vals[i][3]).replace(/\D/g, '') === nid;
+    if (idOk || (name && norm_(vals[i][1]) === name)) { if (String(vals[i][10]).toLowerCase() !== 'done') { hit = i; break; } }
+  }
+  if (hit < 0) return false;
+  var p = String(date).split('/');   // the waitlist reads dates as M/D/Y
+  sh.getRange(hit + 1, 11).setValue('Done');
+  sh.getRange(hit + 1, 12).setValue(p.length === 3 ? p[1] + '/' + p[0] + '/' + p[2] : date);
+  return true;
+}
+
+/* --------------------------------------------------------------- discharge */
+
+function discharge_(d, u) {
+  var f = findRow_(d.id);
+  var m = metaGet_(d.id);
+  var c = f.cells;
+  req_(d.date, 'تاريخ الخروج');
+  req_(d.outcome, 'الـ Outcome');
+  if (/Referred|Transferred/.test(d.outcome)) req_(d.referredTo, 'محول لوين');
+  var dd = parseDate_(d.date), doa = parseDate_(c[C.DOA - 1]);
+  if (!dd) throw new Error('تاريخ الخروج مش مفهوم');
+  if (dd > parseDate_(today_())) throw new Error('تاريخ الخروج ما بصير يكون بالمستقبل');
+  if (doa && dd < doa) throw new Error('تاريخ الخروج قبل تاريخ الدخول');
+  if (needsOperation_(f.section, c, m) && d.outcome !== 'Death') throw new Error('NEEDS_OPERATION');
+  if (!m.biopsyAnswered && d.biopsy !== true && d.biopsy !== false) throw new Error('جاوب على سؤال الـ Biopsy');
+  if (d.biopsy === true && !m.biopsyAnswered) {
+    req_(d.specimen, 'نوع العينة');
+    appendLine_(f.sh.getRange(f.row, C.BIOPSY), shortDate_(d.date) + ': ' + d.specimen + ' (Pending)');
+    sheet_(CFG.BX).appendRow([c[C.NAME - 1], c[C.AGE - 1], c[C.ID - 1], c[C.MOBILE - 1], c[C.DX - 1], d.biopsyProc || '', d.specimen,
+      longDate_(d.biopsyDate || d.date), 'Pending', '', '', '', '', d.id]);
+  }
+  var disTo = d.outcome === 'Improved' ? (d.disTo || 'Home') : d.outcome + (d.referredTo ? ' - ' + d.referredTo : '');
+  f.sh.getRange(f.row, C.DISTO).setValue(disTo);
+  f.sh.getRange(f.row, C.DISDATE).setNumberFormat('@').setValue(longDate_(d.date));
+  if (d.summary) {
+    var cell = f.sh.getRange(f.row, C.PROGRESS);
+    setProgressRich_(cell, longDate_(d.date) + '  Discharged (' + d.outcome + '). ' + d.summary.trim(), cell.getDisplayValue());
+  }
+  // re-read the row (rich text included) and append to ENT DATABASE
+  var src = f.sh.getRange(f.row, 1, 1, IN_COLS);
+  var v = src.getDisplayValues()[0];
+  var db = sheet_(CFG.DB);
+  var target = lastDataRow_(db) + 1;
+  if (target > db.getMaxRows()) db.insertRowsAfter(db.getMaxRows(), 10);
+  var out = new Array(DB_COLS).fill('');
+  out[D.NAME - 1] = v[C.NAME - 1]; out[D.MOBILE - 1] = v[C.MOBILE - 1]; out[D.DOB - 1] = v[C.DOB - 1];
+  out[D.AGE - 1] = v[C.AGE - 1]; out[D.GENDER - 1] = v[C.GENDER - 1]; out[D.WARD - 1] = v[C.WARD - 1];
+  out[D.DOA - 1] = v[C.DOA - 1]; out[D.ID - 1] = v[C.ID - 1]; out[D.HX - 1] = v[C.HX - 1];
+  out[D.LABS - 1] = v[C.LABS - 1]; out[D.IMAGING - 1] = v[C.IMAGING - 1]; out[D.DX - 1] = v[C.DX - 1];
+  out[D.ADMBY - 1] = v[C.ADMBY - 1]; out[D.SURG - 1] = v[C.SURG - 1]; out[D.BIOPSY - 1] = v[C.BIOPSY - 1];
+  out[D.RESULT - 1] = v[C.RESULT - 1]; out[D.CULTURE - 1] = v[C.CULTURE - 1];
+  out[D.OTHER - 1] = [v[C.OTHER - 1], v[C.MEDS - 1] ? 'Medications:\n' + v[C.MEDS - 1] : ''].filter(String).join('\n');
+  out[D.PROGRESS - 1] = v[C.PROGRESS - 1]; out[D.PLAN - 1] = v[C.PLAN - 1];
+  out[D.DISTO - 1] = v[C.DISTO - 1]; out[D.DISDATE - 1] = v[C.DISDATE - 1]; out[D.DISBY - 1] = d.dischargedBy || u.name;
+  out[D.NOTES - 1] = [v[C.NOTES - 1], v[C.LP - 1]].filter(String).join('\n');
+  out[D.OUTCOME - 1] = d.outcome + (d.referredTo ? ' - ' + d.referredTo : '');
+  out[D.CATEGORY - 1] = d.category || m.category || '';
+  out[D.APPID - 1] = d.id;
+  out[D.BXDONE - 1] = (m.ops || []).some(function (o) { return o.biopsy; }) || d.biopsy === true ? 'Yes' : 'No';
+  db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+  // keep the progress formatting
+  try { db.getRange(target, D.PROGRESS).setRichTextValue(f.sh.getRange(f.row, C.PROGRESS).getRichTextValue()); } catch (e) {}
+  try { db.getRange(target, D.PLAN).setRichTextValue(f.sh.getRange(f.row, C.PLAN).getRichTextValue()); } catch (e) {}
+  db.getRange(target, 1, 1, DB_COLS).setWrap(true).setVerticalAlignment('top').setBackground('#ffffff');
+  // remove from INPATIENT, put the placeholder back if the section is now empty
+  var section = f.section;
+  f.sh.deleteRow(f.row);
+  restorePlaceholder_(section);
+  m.discharged = { date: d.date, outcome: d.outcome, by: u.name, at: now_(), dbRow: target };
+  metaSet_(d.id, m);
+  log_(u, 'discharge', v[C.NAME - 1], d.outcome + ' / ' + longDate_(d.date) + ' -> DB row ' + target);
+  return { dbRow: target, previous: previousAdmissions_(v[C.NAME - 1], v[C.ID - 1], target) };
+}
+
+/** Date the operation was done: from the app, or from a "Day 0" note / "Done" line the residents typed. */
+function opDoneOf_(c, m) {
+  if (m.opDone) return m.opDone;
+  var k = String(c[C.PROGRESS - 1]).match(/(\d{1,2}\/\d{1,2}\/\d{4})\s+(Day\s*0|Op(eration)? day|post[- ]?op day 0)/i);
+  if (k) return k[1];
+  var o = String(c[C.SURG - 1]).match(/(\d{1,2}\/\d{1,2}(\/\d{4})?)\s*Done/i);
+  if (o) return o[2] ? o[1] : o[1] + '/' + today_().split('/')[2];
+  return '';
+}
+
+function needsOperation_(section, c, m) {
+  if (opDoneOf_(c, m) || m.opCancelled) return false;
+  if (section === 'ops' || section === 'wafd') return true;
+  var plan = String(c[C.PLAN - 1]).split('\n')[0];
+  return /FESS|septo|tonsil|adenoid|tympano|mastoid|laryngo|\bDL\b|bronchoscop|esophagoscop|tracheostom|excision|biopsy|surgery|operation|ectomy|plasty|I\s*&\s*D|incision and drainage/i.test(plan)
+    && !/no surgery|conservative|medical management|refused surgery/i.test(plan);
+}
+
+function restorePlaceholder_(section) {
+  var s = SECTIONS.filter(function (x) { return x.key === section; })[0];
+  if (!s || !s.empty) return;
+  var data = readInpatient_();
+  var has = data.rows.some(function (x) { return x.section === section && (x.type === 'patient' || x.type === 'empty'); });
+  if (has) return;
+  var hdr = data.rows.filter(function (x) { return x.type === 'header' && x.section === section; })[0];
+  if (!hdr) return;
+  data.sh.insertRowAfter(hdr.row);
+  data.sh.getRange(hdr.row + 1, 1, 1, 25).setBackground('#ffffff').setFontColor('#666666').setFontWeight('normal').setFontSize(10);
+  data.sh.getRange(hdr.row + 1, 1).setValue(s.empty);
+}
+
+function previousAdmissions_(name, nid, skipRow) {
+  var db = sheet_(CFG.DB), last = lastDataRow_(db);
+  if (last < 2) return [];
+  var vals = db.getRange(2, 1, last - 1, 24).getDisplayValues();
+  var n = norm_(name), id = String(nid || '').replace(/\D/g, ''), out = [];
+  vals.forEach(function (r, i) {
+    if (i + 2 === skipRow) return;
+    var idOk = id.length >= 6 && String(r[D.ID - 1]).replace(/\D/g, '') === id;
+    if (idOk || (n && norm_(r[0]) === n)) out.push({ row: i + 2, doa: r[D.DOA - 1], dx: r[D.DX - 1] || r[D.HX - 1].slice(0, 80) });
+  });
+  return out;
+}
+
+/* ------------------------------------------------- move between sections */
+
+function moveSection_(d, u) {
+  var f = findRow_(d.id);
+  if (!SECTIONS.some(function (s) { return s.key === d.to; })) throw new Error('bad section');
+  moveRow_(d.id, d.to);
+  log_(u, 'move', f.name, f.section + ' -> ' + d.to);
+  return true;
+}
+
+function moveRow_(id, to) {
+  var data = readInpatient_(), sh = data.sh;
+  var from = data.rows.filter(function (x) { return x.id === id; })[0];
+  if (!from || from.section === to) return;
+  var target = insertRowIn_(sh, data.rows, to);        // empty row at end of target section
+  var ids = sh.getRange(1, C.APPID, sh.getLastRow(), 1).getValues();
+  var src = -1;
+  for (var i = 0; i < ids.length; i++) if (ids[i][0] === id) { src = i + 1; break; }
+  if (src < 0) throw new Error('row lost while moving');
+  sh.getRange(src, 1, 1, sh.getMaxColumns()).copyTo(sh.getRange(target, 1, 1, sh.getMaxColumns()));
+  sh.deleteRow(src);
+  restorePlaceholder_(from.section);
+}
+
+/** After the morning meeting: new admissions -> department cases; operated cases -> department cases. */
+function rollover(force) {
+  var t = today_(), p = PropertiesService.getScriptProperties();
+  if (!force && p.getProperty('ROLLOVER') === t) return { moved: [] };
+  if (!force && !isMeetingDay_()) { p.setProperty('ROLLOVER', t); return { moved: [] }; }
+  var lock = LockService.getScriptLock();
+  if (!force && !lock.tryLock(20000)) return { moved: [] };
+  try {
+    var moved = [], guard = 0, todayD = parseDate_(t);
+    while (guard++ < 60) {
+      var data = readInpatient_(), meta = metaAll_(), next = null;
+      for (var i = 0; i < data.rows.length; i++) {
+        var x = data.rows[i];
+        if (x.type !== 'patient') continue;
+        var m = meta[x.id] || {};
+        if (x.section === 'new') {
+          var doa = parseDate_(x.cells[C.DOA - 1]);
+          if (doa && doa < todayD) { next = x; break; }
+        } else if ((x.section === 'ops' || x.section === 'wafd') && opDoneOf_(x.cells, m)) {
+          var od = parseDate_(opDoneOf_(x.cells, m));
+          if (od && od < todayD) { next = x; break; }
+        }
+      }
+      if (!next) break;
+      moveRow_(next.id, 'dept');
+      moved.push(next.cells[0] + ' (' + next.section + ' -> dept)');
+    }
+    cleanEmptySubHeaders_();
+    p.setProperty('ROLLOVER', t);
+    if (moved.length) log_({ name: 'تلقائي' }, 'rollover', '', moved.join('; '));
+    return { moved: moved };
+  } finally { if (!force) lock.releaseLock(); }
+}
+
+/** Removes "عمليات <day> dd/mm" sub-headers left with no patients under them. */
+function cleanEmptySubHeaders_() {
+  var data = readInpatient_();
+  var rows = data.rows, del = [];
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].type !== 'sub') continue;
+    var nx = rows[i + 1];
+    if (!nx || nx.type !== 'patient' || nx.sub !== rows[i].title) del.push(rows[i].row);
+  }
+  del.sort(function (a, b) { return b - a; }).forEach(function (r) { data.sh.deleteRow(r); });
+}
+
+function isMeetingDay_() {
+  return CFG.MEETING_DAYS.indexOf(Number(Utilities.formatDate(new Date(), CFG.TZ, 'u'))) >= 0;
+}
+
+function maybeRollover_() {
+  var t = today_(), p = PropertiesService.getScriptProperties();
+  if (p.getProperty('ROLLOVER') === t) return;
+  var hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
+  if (hm >= CFG.MEETING_END) rollover(false);
+}
+
+/* ----------------------------------------------------------------- biopsy */
+
+function biopsies_() {
+  var sh = sheet_(CFG.BX), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, BX_COLS).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, name: r[0], age: r[1], nid: r[2], mobile: r[3], dx: r[4], proc: r[5], specimen: r[6], sent: r[7],
+      status: r[8] || 'Pending', result: r[9], rdate: r[10], notes: r[11], image: r[12], id: r[13] };
+  }).filter(function (x) { return x.name; });
+}
+
+function biopsyAdd_(d, u) {
+  req_(d.name, 'الاسم'); req_(d.specimen, 'العينة'); req_(d.sent, 'تاريخ الإرسال');
+  sheet_(CFG.BX).appendRow([d.name, d.age || '', d.nid || '', d.mobile || '', d.dx || '', d.proc || '', d.specimen,
+    longDate_(d.sent), 'Pending', '', '', d.notes || '', '', d.id || '']);
+  log_(u, 'biopsy add', d.name, d.specimen);
+  return true;
+}
+
+function biopsyResult_(d, u) {
+  if (!d.result && !d.imageId) throw new Error('اكتب النتيجة أو ارفق صورتها');
+  var sh = sheet_(CFG.BX), r = Number(d.row);
+  var cur = sh.getRange(r, 1, 1, BX_COLS).getDisplayValues()[0];
+  if (d.name && norm_(cur[0]) !== norm_(d.name)) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
+  var date = longDate_(d.date || today_());
+  sh.getRange(r, B.STATUS).setValue('Result received');
+  sh.getRange(r, B.RESULT).setValue(d.result || 'See attached image');
+  sh.getRange(r, B.RDATE).setNumberFormat('@').setValue(date);
+  if (d.imageId) sh.getRange(r, B.IMAGE).setValue(d.imageId);
+  // copy the result to the patient's RESULT column (ward or database)
+  var pid = cur[B.APPID - 1], txt = shortDate_(date) + ' Histopathology (' + cur[B.SPEC - 1] + '): ' + (d.result || 'see image');
+  try {
+    if (pid) {
+      var f = findRow_(pid, true);
+      if (f) appendLine_(f.sh.getRange(f.row, C.RESULT), txt);
+      else { var dbr = findDbRow_(pid, cur[0]); if (dbr) appendLine_(sheet_(CFG.DB).getRange(dbr, D.RESULT), txt); }
+    } else {
+      var dbr2 = findDbRow_('', cur[0]);
+      var w = findByName_(cur[0]);
+      if (w) appendLine_(w.sh.getRange(w.row, C.RESULT), txt); else if (dbr2) appendLine_(sheet_(CFG.DB).getRange(dbr2, D.RESULT), txt);
+    }
+  } catch (e) {}
+  log_(u, 'biopsy result', cur[0], (d.result || 'image') .slice(0, 120));
+  return true;
+}
+
+/* --------------------------------------------------------------- database */
+
+function database_() {
+  var sh = sheet_(CFG.DB), last = lastDataRow_(sh);
+  if (last < 2) return { rows: [] };
+  var vals = sh.getRange(2, 1, last - 1, DB_COLS).getDisplayValues();
+  var lists = rows_(CFG.LISTS);
+  var imgs = imagesAll_();
+  var rows = [];
+  vals.forEach(function (r, i) {
+    if (!String(r[0]).trim() && !String(r[D.HX - 1]).trim()) return;
+    var key = r[D.APPID - 1] || ('db' + (i + 2));
+    rows.push({ row: i + 2, key: key, c: r, images: imgs[key] || [] });
+  });
+  return { rows: rows, lists: lists };
+}
+
+var DB_EDITABLE = { category: D.CATEGORY, outcome: D.OUTCOME, notes: D.NOTES, result: D.RESULT, dx: D.DX };
+
+function dbEdit_(d, u) {
+  var sh = sheet_(CFG.DB), r = Number(d.row);
+  var cur = sh.getRange(r, 1, 1, DB_COLS).getDisplayValues()[0];
+  if (norm_(cur[0]) !== norm_(d.name)) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
+  var key = cur[D.APPID - 1];
+  if (!key) { key = newId_(); sh.getRange(r, D.APPID).setValue(key); }
+  Object.keys(d.fields || {}).forEach(function (k) { if (DB_EDITABLE[k]) sh.getRange(r, DB_EDITABLE[k]).setValue(d.fields[k]); });
+  log_(u, 'db edit', cur[0], Object.keys(d.fields || {}).join(', '));
+  return { key: key };
+}
+
+function findDbRow_(id, name) {
+  var sh = sheet_(CFG.DB), last = lastDataRow_(sh);
+  if (last < 2) return null;
+  var vals = sh.getRange(2, 1, last - 1, DB_COLS).getDisplayValues();
+  for (var i = vals.length - 1; i >= 0; i--) {
+    if (id && vals[i][D.APPID - 1] === id) return i + 2;
+  }
+  if (name) for (var j = vals.length - 1; j >= 0; j--) if (norm_(vals[j][0]) === norm_(name)) return j + 2;
+  return null;
+}
+
+/* --------------------------------------------------------------- waitlist */
+
+function waitlist_() {
+  var ss = SpreadsheetApp.openById(CFG.WAITLIST_ID);
+  var sh = ss.getSheetByName('Form Responses 1');
+  var vals = sh.getDataRange().getDisplayValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!String(r[1]).trim()) continue;
+    var status = String(r[10]).toLowerCase() === 'done' ? 'done' : (r[11] ? 'scheduled' : 'pending');
+    var dt = r[11] ? mdyToDmy_(r[11]) : '';
+    out.push({ row: i + 1, ts: r[0], name: r[1], age: r[2], nid: r[3], mobile: r[4], dx: r[5], surgery: r[6], by: r[7],
+      notes: r[8], status: status, date: dt, comments: r[12], wafd: /وفد/.test(r[12]) });
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------------- images */
+
+function folder_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var f = DriveApp.createFolder(CFG.IMAGE_FOLDER);
+  p.setProperty('FOLDER', f.getId());
+  return f;
+}
+
+function uploadImage_(d, u) {
+  req_(d.data, 'الصورة');
+  var bytes = Utilities.base64Decode(String(d.data).replace(/^data:[^,]+,/, ''));
+  if (bytes.length > 6 * 1024 * 1024) throw new Error('الصورة كبيرة كثير');
+  var blob = Utilities.newBlob(bytes, d.mime || 'image/jpeg', (d.patient || 'img') + '-' + Date.now() + '.jpg');
+  var file = folder_().createFile(blob);
+  var id = 'i' + Date.now().toString(36);
+  sheet_(CFG.IMAGES).appendRow([id, d.patient || '', file.getId(), d.caption || '', today_(), u.name, d.kind || 'image']);
+  log_(u, 'image', d.patientName || d.patient, d.caption || d.kind || '');
+  return { id: id };
+}
+
+function image_(d) {
+  var r = rows_(CFG.IMAGES).filter(function (x) { return x.id === d.id; })[0];
+  if (!r) throw new Error('image not found');
+  var blob = DriveApp.getFileById(r.fileId).getBlob();
+  return { data: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+
+function deleteImage_(d, u) {
+  var sh = sheet_(CFG.IMAGES), vals = sh.getDataRange().getValues();
+  for (var i = vals.length - 1; i >= 1; i--) if (vals[i][0] === d.id) {
+    if (vals[i][5] !== u.name && u.role !== 'admin') throw new Error('بس اللي رفع الصورة أو المسؤول بيقدر يحذفها');
+    try { DriveApp.getFileById(vals[i][2]).setTrashed(true); } catch (e) {}
+    sh.deleteRow(i + 1);
+    log_(u, 'image delete', vals[i][1], vals[i][3]);
+    return true;
+  }
+  return false;
+}
+
+function imagesAll_() {
+  var out = {};
+  rows_(CFG.IMAGES).forEach(function (x) { (out[x.patient] = out[x.patient] || []).push({ id: x.id, caption: x.caption, date: x.date, by: x.by, kind: x.kind }); });
+  return out;
+}
+
+/* --------------------------------------------------------- research lists */
+
+function listAdd_(d, u) {
+  req_(d.list, 'اسم القائمة');
+  var sh = sheet_(CFG.LISTS);
+  (d.items || []).forEach(function (it) { sh.appendRow([d.list, it.key, it.name, d.note || '', u.name, today_()]); });
+  log_(u, 'list add', '', d.list + ' +' + (d.items || []).length);
+  return true;
+}
+
+function listRemove_(d, u) {
+  var sh = sheet_(CFG.LISTS), vals = sh.getDataRange().getValues();
+  for (var i = vals.length - 1; i >= 1; i--) if (vals[i][0] === d.list && (!d.key || vals[i][1] === d.key)) sh.deleteRow(i + 1);
+  log_(u, 'list remove', '', d.list + (d.key ? ' / ' + d.key : ' (all)'));
+  return true;
+}
+
+/* ------------------------------------------------------------------ tasks */
+
+function taskAdd_(d, u) {
+  req_(d.text, 'المهمة');
+  var id = 't' + Date.now().toString(36);
+  sheet_(CFG.TASKS).appendRow([id, d.patient || '', d.name || '', d.text, d.assignee || '', 'open', u.name, now_(), '', '']);
+  if (d.patient && d.toPlan) { try { var f = findRow_(d.patient); appendPlan_(f.sh.getRange(f.row, C.PLAN), shortDate_(today_()) + ': ' + d.text); } catch (e) {} }
+  log_(u, 'task', d.name || '', d.text + (d.assignee ? ' -> ' + d.assignee : ''));
+  return { id: id };
+}
+
+function taskDone_(d, u) {
+  var sh = sheet_(CFG.TASKS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] === d.id) {
+    sh.getRange(i + 1, 6, 1, 5).setValues([['done', vals[i][6], vals[i][7], u.name, now_()]]);
+    log_(u, 'task done', vals[i][2], vals[i][3]);
+    return true;
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------------- meta */
+
+function metaAll_() {
+  var out = {};
+  rows_(CFG.META).forEach(function (x) { try { out[x.patient] = JSON.parse(x.json); } catch (e) {} });
+  return out;
+}
+function metaGet_(id) { return metaAll_()[id] || {}; }
+function metaSet_(id, obj) {
+  var sh = sheet_(CFG.META), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] === id) { sh.getRange(i + 1, 2, 1, 2).setValues([[JSON.stringify(obj), now_()]]); return; }
+  sh.appendRow([id, JSON.stringify(obj), now_()]);
+}
+
+/* ---------------------------------------------------------------- helpers */
+
+function findRow_(id, soft) {
+  var data = readInpatient_();
+  var p = data.rows.filter(function (x) { return x.type === 'patient' && x.id === id; })[0];
+  if (!p) { if (soft) return null; throw new Error('المريض مش موجود بالـ INPATIENT (يمكن انتقل أو انحذف). حدّث الصفحة.'); }
+  return { sh: data.sh, row: p.row, section: p.section, cells: p.cells, name: p.cells[0] };
+}
+
+function findByName_(name) {
+  var data = readInpatient_();
+  var p = data.rows.filter(function (x) { return x.type === 'patient' && norm_(x.cells[0]) === norm_(name); })[0];
+  return p ? { sh: data.sh, row: p.row } : null;
+}
+
+function locked_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+}
+
+function log_(u, action, patient, details) {
+  try { sheet_(CFG.LOG).appendRow([now_(), u.name, action, patient || '', String(details || '').slice(0, 500)]); } catch (e) {}
+}
+
+function rows_(tab) {
+  var sh = sheet_(tab), vals = sh.getDataRange().getValues();
+  var h = vals[0];
+  return vals.slice(1).filter(function (r) { return String(r[0]) !== ''; }).map(function (r) {
+    var o = {}; h.forEach(function (k, i) { o[k] = r[i] instanceof Date ? Utilities.formatDate(r[i], CFG.TZ, 'dd/MM/yyyy HH:mm') : r[i]; }); return o;
+  });
+}
+
+function ss_() { return SpreadsheetApp.openById(CFG.SHEET_ID); }
+function sheet_(name) { var s = ss_().getSheetByName(name); if (!s) throw new Error('missing tab ' + name + ' (run setup)'); return s; }
+function lastDataRow_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return last;
+  var a = sh.getRange(1, 1, last, 1).getDisplayValues();
+  var j = sh.getRange(1, D.HX, last, 1).getDisplayValues();
+  for (var i = last - 1; i >= 0; i--) if (String(a[i][0]).trim() || String(j[i][0]).trim()) return i + 1;
+  return 1;
+}
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function req_(v, label) { if (v === undefined || v === null || !String(v).trim()) throw new Error('حقل إجباري ناقص: ' + label); return v; }
+function newId_() { return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); }
+function now_() { return Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'); }
+function today_() { return Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy'); }
+function norm_(s) {
+  return String(s || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ').trim();
+}
+function parseDate_(s) {
+  var m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) return null;
+  return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+}
+function dateInText_(s) { var m = String(s).match(/(\d{1,2})\/(\d{1,2})(\/\d{2,4})?/); return m ? m[0] : ''; }
+function longDate_(s) {
+  var m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) { var t = String(s).match(/(\d{4})-(\d{2})-(\d{2})/); if (t) return Number(t[3]) + '/' + Number(t[2]) + '/' + t[1]; return String(s); }
+  return Number(m[1]) + '/' + Number(m[2]) + '/' + m[3];
+}
+function shortDate_(s) { var l = longDate_(s).split('/'); return l.length === 3 ? l[0] + '/' + l[1] : l.join('/'); }
+function mdyToDmy_(s) { var m = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? Number(m[2]) + '/' + Number(m[1]) + '/' + m[3] : s; }

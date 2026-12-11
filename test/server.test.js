@@ -1,0 +1,147 @@
+const assert = require('assert');
+const { makeContext } = require('./gas-mock');
+const fixture = require('./fixture');
+const SID = '1JDBEK-KFGjJabPP5Y7uaOzqPgYiFzhzZWOVhC7GB-jc', WID = '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc';
+// Friday 11/12/2026 22:00 Hebron
+const g = makeContext(fixture, { now: new Date('2026-12-11T20:00:00Z') });
+const IN = () => g.__books[SID].sheets['INPATIENT'].data;
+const col = (r, c) => (r[c - 1] ?? '');
+const names = () => IN().map(r => r[0]);
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('✓', name); };
+
+const msg = g.setup(); const code = msg.split(': ')[1];
+t('setup creates admin code', () => assert(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)));
+t('wrong code rejected', () => assert.equal(g.call('login', { code: 'XXXX-YYYY' }).ok, false));
+const L = g.call('login', { code: code.toLowerCase().replace('-', '') });
+t('login (case/dash insensitive)', () => assert(L.ok && L.me.role === 'admin'));
+const T = L.token;
+const call = (a, d) => { const r = g.call(a, d, T); if (!r.ok) throw new Error(a + ': ' + r.error); return r.data; };
+const fail = (a, d) => { const r = g.call(a, d, T); assert.equal(r.ok, false, a + ' should fail'); return r.error; };
+t('bad token rejected', () => assert.equal(g.call('ward', {}, T + 'x').error, 'auth'));
+
+let W = call('ward');
+t('ward reads sections', () => {
+  const by = s => W.patients.filter(p => p.section === s).map(p => p.cells[0]);
+  assert.deepEqual(by('new'), ['سامي خليل النجار', 'ليلى أحمد عيسى']);
+  assert.equal(by('dept').length, 2); assert.equal(by('wafd').length, 3); assert.equal(by('trach').length, 1);
+  assert.equal(W.patients.find(p => p.cells[0] === 'هبة نمر سالم').sub, 'عمليات الجمعة 11/12');
+  assert(W.patients.every(p => p.id));
+});
+t('opDone detected from resident Day 0 note', () => assert.equal(W.patients.find(p => p.cells[0] === 'هبة نمر سالم').opDone, '11/12/2026'));
+t('no rollover before 9:30 / same day', () => assert(names().includes('سامي خليل النجار') && names().indexOf('سامي خليل النجار') < names().indexOf('حالات القسم')));
+
+// admission: mandatory fields
+t('admit refuses missing age', () => assert(/العمر/.test(fail('admit', { name: 'x', dx: 'y', meds: 'z', ward: 'w', plan: 'p' }))));
+t('admit refuses missing meds', () => assert(/العلاج/.test(fail('admit', { name: 'x', age: '3', dx: 'y', ward: 'w', plan: 'p' }))));
+const a1 = call('admit', { name: 'طارق سمير', age: '40', gender: 'Male', dx: 'Epistaxis', meds: 'Tranexamic acid\nAcamol', ward: 'جراحة رجال', plan: 'Nasal packing, CBC', labs: 'Hb 11' });
+t('admit adds under دخول جديد with formatted cols', () => {
+  const r = IN().find(r => r[0] === 'طارق سمير');
+  assert.equal(col(r, 13), '- Tranexamic acid\n- Acamol');
+  assert(col(r, 12).startsWith('MAIN PLAN: Nasal packing'));
+  assert(col(r, 10).endsWith('Labs: Hb 11.'));
+  assert.equal(col(r, 7), '11/12/2026'); assert.equal(col(r, 14), 'د. عبد الهادي صيام');
+  assert(names().indexOf('طارق سمير') < names().indexOf('حالات القسم'));
+});
+const a2 = call('admit', { name: 'سلمى عادل', age: '6', dx: 'Adenotonsillar hypertrophy', meds: 'Acamol', ward: 'أطفال', plan: 'Adenotonsillectomy', section: 'ops', opDate: '12/12/2026', opName: 'Adenotonsillectomy' });
+t('surgery admission replaces placeholder', () => {
+  assert(!names().includes('لا يوجد حالات عمليات'));
+  const i = names().indexOf('حالات العمليات'); assert.equal(names()[i + 1], 'سلمى عادل');
+});
+t('surgery admission needs op date', () => assert(/تاريخ العملية/.test(fail('admit', { name: 'x', age: '3', dx: 'y', meds: 'z', ward: 'w', plan: 'p', section: 'ops' }))));
+
+// note
+call('note', { id: a1.id, text: '1st day of admission. No more bleeding.', planUpdate: 'Remove packs tomorrow' });
+t('note prepended + rich text styles', () => {
+  const sh = g.__books[SID].sheets['INPATIENT']; const r = IN().findIndex(r => r[0] === 'طارق سمير') + 1;
+  assert(sh.data[r - 1][10].startsWith('11/12/2026  1st day of admission'));
+  assert(/\n11\/12: Remove packs tomorrow$/.test(sh.data[r - 1][11]));
+  call('note', { id: a1.id, date: '12/12/2026', text: '2nd day.' });
+  const k = sh.data[r - 1][10]; assert(k.startsWith('12/12/2026  2nd day.\n\n11/12/2026  1st'));
+  assert(sh.rich[r + ',11'].styles.length >= 3);
+});
+
+// discharge blocked when operation pending
+t('discharge blocked for surgery case without op', () => assert.equal(fail('discharge', { id: a2.id, date: '11/12/2026', outcome: 'Improved', biopsy: false }), 'NEEDS_OPERATION'));
+t('discharge needs outcome', () => assert(/Outcome/.test(fail('discharge', { id: a1.id, date: '11/12/2026', biopsy: false }))));
+t('discharge needs biopsy answer', () => assert(/Biopsy/.test(fail('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Improved' }))));
+t('discharge refuses future date', () => assert(/المستقبل/.test(fail('discharge', { id: a1.id, date: '20/12/2026', outcome: 'Improved', biopsy: false }))));
+t('referred needs destination', () => assert(/لوين/.test(fail('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Referred', biopsy: false }))));
+
+// operation
+t('operation needs biopsy answer', () => assert(/Biopsy/.test(fail('operation', { id: a2.id, date: '12/12/2026', surgeon: 'Dr. X', procedures: ['Adenotonsillectomy'] }))));
+g.__setNow(new Date('2026-12-12T12:00:00Z'));
+call('operation', { id: a2.id, date: '12/12/2026', surgeon: 'د. فاطمة', assistant: 'د. محمد', procedures: ['Adenoidectomy', 'Tonsillectomy'], biopsy: true, specimen: 'Tonsils' });
+t('operation writes O, K, biopsy list', () => {
+  const r = IN().find(r => r[0] === 'سلمى عادل');
+  assert(/12\/12 Done: Adenoidectomy, Tonsillectomy\. Surgeon: د\. فاطمة, assistant: د\. محمد\./.test(col(r, 15)));
+  assert(col(r, 11).startsWith('12/12/2026  Day 0 post Adenoidectomy, Tonsillectomy.'));
+  assert(/Tonsils \(Pending\)/.test(col(r, 18)));
+  const bx = g.__books[SID].sheets['PENDING BIOPSY'].data; assert.equal(bx[bx.length - 1][0], 'سلمى عادل'); assert.equal(bx[bx.length - 1][8], 'Pending');
+});
+call('operation', { id: W.patients.find(p => p.cells[0] === 'علاء محمد درويش').id, date: '11/12/2026', surgeon: 'Dr. Shihab', procedures: ['Bilateral FESS', 'Concha bullosa trimming'], biopsy: false });
+t('waitlist marked Done with M/D/Y date', () => {
+  const wl = g.__books[WID].sheets['Form Responses 1'].data; const r = wl.find(r => r[1] === 'علاء محمد درويش');
+  assert.equal(r[10], 'Done'); assert.equal(r[11], '12/11/2026');
+});
+
+// rollover on Saturday 12/12 09:40
+g.__setNow(new Date('2026-12-12T07:40:00Z'));
+W = call('ward');
+t('rollover after meeting: new admissions (<today) and operated (<today) -> dept', () => {
+  const by = s => W.patients.filter(p => p.section === s).map(p => p.cells[0]);
+  assert.deepEqual(by('new'), []);
+  assert(by('dept').includes('سامي خليل النجار') && by('dept').includes('طارق سمير'));
+  assert(by('dept').includes('هبة نمر سالم') && by('dept').includes('علاء محمد درويش'));
+  assert(by('ops').includes('سلمى عادل'), 'operated today stays until tomorrow meeting');
+  assert(by('wafd').includes('رنا يوسف عابد'));
+  assert(names().includes('لا يوجد دخول جديد'));
+  assert(!names().includes('عمليات الجمعة 11/12'), 'empty sub-header removed');
+});
+
+// discharge with past date -> DB
+const dbLen = g.__books[SID].sheets['ENT DATABASE'].getLastRow();
+const D1 = call('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Improved', biopsy: false, category: 'Epistaxis' });
+t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
+  const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db[D1.dbRow - 1];
+  assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis');
+  assert.equal(r[23], '11/12/2026'); assert.equal(r[26], 'Improved'); assert.equal(r[27], 'Epistaxis'); assert.equal(r[29], 'No');
+  assert(r[20].startsWith('12/12/2026  2nd day.')); assert(r[19].includes('Medications:\n- Tranexamic acid'));
+  assert(!names().includes('طارق سمير'));
+});
+const prev = call('discharge', { id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false });
+t('discharge returns previous admissions', () => assert(prev.previous.length >= 1));
+t('ops case discharge allowed after op', () => assert(call('discharge', { id: a2.id, date: '12/12/2026', outcome: 'Improved', disTo: 'Home' })));
+
+// biopsy result
+const bl = call('biopsies');
+const sal = bl.find(b => b.name === 'سلمى عادل');
+call('biopsyResult', { row: sal.row, name: sal.name, result: 'Reactive lymphoid hyperplasia', date: '20/12/2026' });
+t('biopsy result recorded and copied to DB', () => {
+  const b2 = call('biopsies').find(b => b.name === 'سلمى عادل'); assert.equal(b2.status, 'Result received');
+  const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db.find(r => r[0] === 'سلمى عادل');
+  assert(/Histopathology \(Tonsils\): Reactive/.test(r[17]));
+});
+
+// images
+const im = call('uploadImage', { patient: a2.id, data: 'data:image/jpeg;base64,' + Buffer.from('hello').toString('base64'), caption: 'CT' });
+t('image upload + fetch', () => assert(call('image', { id: im.id }).data.endsWith(Buffer.from('hello').toString('base64'))));
+
+// database, lists, tasks, users
+const DBD = call('database');
+t('database returns rows with keys', () => assert(DBD.rows.length > 40 && DBD.rows.every(r => r.key)));
+const e1 = DBD.rows[3];
+call('dbEdit', { row: e1.row, name: e1.c[0], fields: { category: 'Research: CRS' } });
+call('listAdd', { list: 'CRS study', items: [{ key: e1.key, name: e1.c[0] }] });
+t('db edit + research list', () => { const d2 = call('database'); assert.equal(d2.rows[3].c[27], 'Research: CRS'); assert.equal(d2.lists.length, 1); });
+const tk = call('taskAdd', { patient: W.patients[0].id, name: 'x', text: 'Repeat CBC', assignee: 'د. محمد' });
+call('taskDone', { id: tk.id });
+t('tasks', () => assert.equal(call('ward').tasks.length, 0));
+const nu = call('userAdd', { name: 'د. محمد', role: 'resident' });
+const L2 = g.call('login', { code: nu.code });
+t('resident login + cannot manage users', () => { assert(L2.ok); assert.equal(g.call('users', {}, L2.token).ok, false); });
+const uid = call('users').find(u => u.name === 'د. محمد').id;
+call('userActive', { id: uid, active: false });
+t('disabled user token stops working', () => { assert.equal(g.call('ward', {}, L2.token).error, 'auth'); assert.equal(g.call('login', { code: nu.code }).ok, false); });
+t('audit log written', () => assert(call('log').length > 10));
+t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equal(w.find(x => x.name === 'هبة نمر سالم').date, '11/12/2026'); });
+console.log(`\n${n} tests passed`);
