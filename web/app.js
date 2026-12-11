@@ -79,11 +79,15 @@ function planUpdates(p) { return String(p || '').split('\n').filter(x => x && !/
 function notesOf(k) { return String(k || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); }
 function toast(msg, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2600); }
 
-async function api(action, data) {
+const GAS = !!(window.google && google.script && google.script.run);
+function post(body) {
+  if (GAS) return new Promise((res, rej) => google.script.run.withSuccessHandler(t => res(JSON.parse(t))).withFailureHandler(e => rej(new Error(e && e.message || 'ما في اتصال'))).rpc(JSON.stringify(body)));
   const url = window.ENT_API;
-  if (!url || /PASTE_/.test(url)) throw new Error('عنوان الخادم مش مضبوط بـ config.js');
-  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ action, data, token: S.token, code: data && data.code }) });
-  const j = await res.json();
+  if (!url || /PASTE_/.test(url)) return Promise.reject(new Error('عنوان الخادم مش مضبوط بـ config.js'));
+  return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+}
+async function api(action, data) {
+  const j = await post({ action, data, token: S.token, code: data && data.code });
   if (!j.ok) {
     if (j.error === 'auth') { logout(true); throw new Error('انتهت الجلسة، ادخل الكود من جديد'); }
     throw new Error(j.error || 'خطأ');
@@ -193,7 +197,7 @@ function viewLogin(err) {
     e.preventDefault();
     const b = e.target.querySelector('button');
     try {
-      const r = await run(b, () => fetch(window.ENT_API, { method: 'POST', body: JSON.stringify({ action: 'login', code: $('#code').value }) }).then(x => x.json()));
+      const r = await run(b, () => post({ action: 'login', code: $('#code').value }));
       if (!r.ok) return viewLogin(r.error);
       S.token = r.token; S.me = r.me;
       localStorage.setItem('ent_token', r.token); localStorage.setItem('ent_me', JSON.stringify(r.me));
@@ -1134,7 +1138,7 @@ async function viewAdmin() {
 function showCode(name, code) {
   modal(`<h2>كود ${esc(name)}</h2><div class="mut" style="font-size:12.5px">ابعتله الكود. ما بيظهر مرة تانية (بتقدر تعمل كود جديد بأي وقت).</div>
     <div class="code-show">${esc(code)}</div>
-    <div class="two"><button class="btn b-ghost" id="cp">نسخ</button><a class="btn b-grn" target="_blank" href="https://wa.me/?text=${encodeURIComponent('برنامج قسم الأنف والأذن والحنجرة\n' + location.origin + location.pathname + '\nكود الدخول تبعك: ' + code + '\n(شخصي، ما تشاركه)')}">واتساب</a></div>
+    <div class="two"><button class="btn b-ghost" id="cp">نسخ</button><a class="btn b-grn" target="_blank" href="https://wa.me/?text=${encodeURIComponent('برنامج قسم الأنف والأذن والحنجرة\n' + (window.ENT_URL || (location.origin + location.pathname)) + '\nكود الدخول تبعك: ' + code + '\n(شخصي، ما تشاركه)')}">واتساب</a></div>
     <div class="foot"><button class="btn b-pri" style="width:100%" id="okc">تمام</button></div>`, () => {
     $('#cp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(code); toast('انسخ'); };
     $('#okc').onclick = () => { closeModal(); viewAdmin(); };
@@ -1169,6 +1173,6 @@ setInterval(async () => {
   if (!/^#(ward)?$/.test(h)) return;
   try { await loadWard(true); if (/^#(ward)?$/.test(location.hash || '#ward') && !S.modal && !(document.activeElement && document.activeElement.id === 'wq')) renderWard(); } catch (e) {}
 }, 60000);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!GAS && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 route();
 })();

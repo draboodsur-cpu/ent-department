@@ -94,23 +94,33 @@ function setup() {
 
 /* ---------------------------------------------------------------- routing */
 
-function doGet() {
+function doGet(e) {
+  if (typeof WEB_HTML_ !== 'undefined' && !(e && e.parameter && e.parameter.ping)) {
+    return HtmlService.createHtmlOutput(WEB_HTML_()).setTitle('قسم الأنف والأذن والحنجرة')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  }
   return json_({ ok: true, app: 'ENT department', time: now_() });
 }
 
-function doPost(e) {
+function doPost(e) { return json_(handle_(e.postData.contents)); }
+
+/** Called by the page through google.script.run (same logic as doPost). */
+function rpc(body) { return JSON.stringify(handle_(body)); }
+
+function handle_(body) {
   var req;
-  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad request' }); }
+  try { req = JSON.parse(body); } catch (err) { return { ok: false, error: 'bad request' }; }
   try {
-    if (req.action === 'login') return json_(login_(req.code));
+    if (req.action === 'login') return login_(req.code);
     var user = auth_(req.token);
-    if (!user) return json_({ ok: false, error: 'auth' });
+    if (!user) return { ok: false, error: 'auth' };
     var fn = API[req.action];
-    if (!fn) return json_({ ok: false, error: 'unknown action' });
+    if (!fn) return { ok: false, error: 'unknown action' };
     var out = fn(req.data || {}, user);
-    return json_({ ok: true, data: out, me: { id: user.id, name: user.name, role: user.role } });
+    return { ok: true, data: out, me: { id: user.id, name: user.name, role: user.role } };
   } catch (err) {
-    return json_({ ok: false, error: String(err && err.message || err) });
+    return { ok: false, error: String(err && err.message || err) };
   }
 }
 

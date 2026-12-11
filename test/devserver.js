@@ -17,6 +17,11 @@ http.createServer((req, res) => {
     }); return;
   }
   let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+  if (p === '/gas') {
+    const shim = `<script>window.google={script:{run:(function mk(ok,fail){return {withSuccessHandler:f=>mk(f,fail),withFailureHandler:f=>mk(ok,f),rpc:b=>fetch('/api',{method:'POST',body:b}).then(r=>r.text()).then(ok,fail)};})()}};</script>`;
+    const html = fs.readFileSync(path.join(__dirname, '../dist/web.html'), 'utf8').replace('%%URL%%', 'http://localhost/gas').replace('<div id="app"></div>', '<div id="app"></div>' + shim);
+    res.writeHead(200, { 'content-type': 'text/html' }); return res.end(html);
+  }
   if (p === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("window.ENT_API='/api';"); }
   const f = path.join(root, p);
   if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }

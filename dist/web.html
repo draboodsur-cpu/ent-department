@@ -1,0 +1,1383 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>:root{--ink:#0b1b33;--mut:#6b7a90;--line:#e6eaf1;--bg:#f3f6fb;--card:#fff;--pri:#1554d1;--pri2:#0ea5a4;--navy:#0b1b33;
+--new:#f59e0b;--dept:#2563eb;--op:#7c3aed;--done:#9333ea;--wafd:#db2777;--trach:#0d9488;--red:#dc2626;--green:#16a34a;--amber:#b45309;
+--r:18px;--shadow:0 1px 2px rgba(16,24,40,.04),0 4px 14px rgba(16,24,40,.05)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:Inter,Plex,system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;direction:rtl;font-size:14px;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none}
+a{color:var(--pri);text-decoration:none}
+.en,.ltr{direction:ltr;unicode-bidi:isolate}
+.ltr{text-align:left}
+.mut{color:var(--mut)}
+.hide{display:none!important}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.wrap{flex-wrap:wrap}
+
+/* layout */
+#app{min-height:100%}
+.shell{display:flex;min-height:100vh}
+.side{display:none}
+.main{flex:1;min-width:0;padding-bottom:96px}
+.page{max-width:1180px;margin:0 auto}
+.top{padding:18px 18px 8px;display:flex;align-items:flex-end;gap:12px}
+.top h1{font-size:24px;font-weight:700;letter-spacing:-.2px}
+.top .k{font-size:12.5px;color:var(--mut);font-weight:500}
+.tabbar{position:fixed;bottom:0;left:0;right:0;height:74px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:20}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;color:#94a3b8;min-width:58px}
+.tabbar a.on{color:var(--pri)}
+.tabbar svg,.side svg{width:23px;height:23px}
+@media (min-width:1000px){
+  .tabbar{display:none}
+  .side{display:flex;flex-direction:column;gap:4px;width:236px;flex:none;background:var(--navy);color:#fff;padding:18px 12px;position:sticky;top:0;height:100vh}
+  .side .brand{font-weight:700;font-size:16px;padding:6px 10px 16px;line-height:1.3}
+  .side .brand small{display:block;font-weight:500;opacity:.55;font-size:12px}
+  .side a{display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.75);padding:10px 12px;border-radius:12px;font-weight:600}
+  .side a.on{background:rgba(255,255,255,.12);color:#fff}
+  .side .me{margin-top:auto;font-size:12.5px;opacity:.7;padding:10px}
+  .main{padding-bottom:30px}
+  .top{padding:26px 28px 10px}
+  .pad{padding:0 28px}
+}
+.pad{padding:0 14px}
+
+/* cards */
+.card{background:var(--card);border-radius:var(--r);border:1px solid var(--line);box-shadow:var(--shadow)}
+.pc{padding:12px 14px;margin-bottom:8px;cursor:pointer;transition:transform .08s}
+.pc:active{transform:scale(.99)}
+.av{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:16px;color:#fff;flex:none}
+.pname{font-weight:700;font-size:15px}
+.dx{direction:ltr;unicode-bidi:isolate;font-size:12.8px;font-weight:600;color:#1e3a8a;text-align:right;display:block}
+.pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.p-red{background:#fef2f2;color:#b91c1c}.p-amb{background:#fffbeb;color:#b45309}.p-grn{background:#f0fdf4;color:#15803d}.p-blu{background:#eff6ff;color:#1d4ed8}.p-vio{background:#f5f3ff;color:#6d28d9}.p-pnk{background:#fdf2f8;color:#be185d}.p-tea{background:#f0fdfa;color:#0f766e}.p-gry{background:#f1f5f9;color:#475569}
+.secH{display:flex;align-items:center;justify-content:space-between;margin:18px 4px 8px}
+.secH b{font-size:14.5px;display:flex;align-items:center;gap:8px}
+.secH small{font-size:11.5px;color:var(--mut);font-weight:500}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.cnt{font-size:12px;font-weight:700;color:var(--mut);background:#e9eef6;border-radius:8px;padding:2px 8px}
+.grid2{display:grid;grid-template-columns:1fr;gap:0 14px}
+@media (min-width:1000px){.grid2{grid-template-columns:1fr 1fr}}
+
+.hero{border-radius:18px;padding:14px;background:linear-gradient(135deg,#0b1b33,#1e3a8a);color:#fff;display:flex;align-items:center;gap:12px;margin-top:4px}
+.hero .ic{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.14);display:grid;place-items:center;flex:none}
+.hero .go{background:#fff;color:#0b1b33;border-radius:11px;padding:8px 14px;font-size:13px;font-weight:700}
+.alertbox{margin-top:10px;padding:11px 14px;background:#fffaf0;border:1px solid #fde3b5;border-radius:16px;cursor:pointer}
+.alertbox b{color:#92400e;font-size:13.5px}
+.alertbox div{font-size:12px;color:#a16207}
+
+.seg{display:flex;background:#e9eef6;border-radius:12px;padding:3px;gap:3px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1;text-align:center;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:600;color:#475569;white-space:nowrap}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+.fab{position:fixed;left:18px;bottom:92px;height:54px;padding:0 20px;border-radius:18px;background:linear-gradient(135deg,#1554d1,#0ea5a4);color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;box-shadow:0 10px 24px rgba(21,84,209,.35);z-index:15}
+@media (min-width:1000px){.fab{bottom:28px;left:28px}}
+
+/* buttons & forms */
+.btn{border-radius:14px;height:48px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;white-space:nowrap}
+.btn.sm{height:38px;font-size:13px;border-radius:11px;padding:0 12px}
+.b-pri{background:linear-gradient(135deg,#1554d1,#0ea5a4);color:#fff}
+.b-pri:disabled{background:#e2e8f0;color:#94a3b8;cursor:not-allowed}
+.b-red{background:#dc2626;color:#fff}
+.b-grn{background:#16a34a;color:#fff}
+.b-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.b-soft{background:#eef2f8;color:var(--ink)}
+.lab{font-size:12.5px;font-weight:600;color:#334155;margin:12px 2px 6px;display:flex;gap:4px;align-items:center}
+.req{color:var(--red)}
+.inp,select.inp,textarea.inp{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:#fff;padding:10px 12px;font-size:14px;outline:none}
+textarea.inp{min-height:96px;resize:vertical;line-height:1.5}
+.inp:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.inp.err{border-color:#fca5a5;background:#fff7f7}
+.errt{color:#dc2626;font-size:11.5px;margin:4px 2px 0;font-weight:500}
+.chk{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;direction:ltr}
+.chip.on{background:#f5f3ff;border-color:#c4b5fd;color:#6d28d9}
+.chip.ar{direction:rtl}
+.yn{display:flex;gap:8px}
+.yn button{flex:1;height:44px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:700}
+.yn button.on.y{background:#f0fdf4;border-color:#22c55e;color:#15803d}
+.yn button.on.n{background:#f1f5f9;border-color:#64748b}
+.two{display:flex;gap:10px}.two>*{flex:1;min-width:0}
+
+/* modal sheet */
+.ov{position:fixed;inset:0;background:rgba(11,27,51,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.ov{align-items:center}.sheet{border-radius:24px;max-height:88vh}}
+.grab{width:40px;height:5px;border-radius:3px;background:#d4dbe6;margin:0 auto 12px}
+.sheet h2{font-size:19px;margin-bottom:2px}
+.sheet .foot{position:sticky;bottom:-22px;background:#fff;padding:12px 0 4px;margin-top:14px;border-top:1px solid var(--line)}
+.banner{border-radius:14px;padding:11px 12px;font-size:13px;margin-top:10px}
+.banner.red{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.banner.amb{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
+.banner.grn{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
+
+/* patient page */
+.phead{background:linear-gradient(160deg,#0b1b33,#1e3a8a);color:#fff;padding:16px 18px 18px}
+.phead .back{font-size:13px;opacity:.75}
+.phead .big{font-size:22px;font-weight:700}
+.dayb{text-align:center;background:rgba(255,255,255,.12);border-radius:14px;padding:6px 12px;flex:none}
+.dayb b{font:700 22px Inter;display:block}
+.blk{padding:12px 14px;margin-top:10px}
+.blk .h{font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.2px;display:flex;justify-content:space-between;align-items:center}
+.plan-main{color:#b91c1c;font-weight:700;font-size:14px}
+.note{font-size:13.3px;line-height:1.55;white-space:pre-wrap}
+.note.old{color:#64748b;font-size:12.5px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kv div small{display:block;color:var(--mut);font-size:11px}
+.kv div span{font-size:13px;font-weight:600;white-space:pre-wrap}
+.actbar{position:fixed;bottom:74px;left:0;right:0;padding:10px 14px;background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;gap:8px;z-index:16}
+.actbar .btn{flex:1;height:46px;font-size:14px;padding:0 8px}
+@media (min-width:1000px){.actbar{position:sticky;bottom:0;left:auto;right:auto;margin-top:16px;border-radius:16px;border:1px solid var(--line)}}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.thumb{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#0f172a;cursor:pointer}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb span{position:absolute;bottom:5px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;padding:1px 7px;border-radius:6px;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thumb.add{background:#fff;border:1.5px dashed #cbd5e1;display:grid;place-items:center;color:#94a3b8;font-size:28px}
+.fieldtbl{width:100%;border-collapse:collapse}
+.fieldtbl td{border-bottom:1px solid var(--line);padding:8px 4px;vertical-align:top;font-size:13px}
+.fieldtbl td:first-child{width:34%;color:var(--mut);font-size:11.5px;font-weight:700}
+.fieldtbl td.v{white-space:pre-wrap;direction:ltr;text-align:left}
+
+/* meeting */
+.meet{position:fixed;inset:0;background:var(--navy);z-index:30;display:flex;flex-direction:column;color:#fff}
+.meet .bar{display:flex;align-items:center;gap:10px;padding:12px 16px}
+.meet .prog{display:flex;gap:3px;padding:0 16px 8px}
+.meet .prog i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.2)}
+.meet .prog i.on{background:#fff}
+.meet .body{flex:1;display:flex;gap:16px;padding:0 12px 12px;min-height:0}
+.meet .list{display:none}
+.mcard{flex:1;background:#fff;color:var(--ink);border-radius:24px;padding:18px;overflow:auto;position:relative}
+.mcard .nm{font-size:21px;font-weight:700}
+.mcard .dxl{font-size:15px;font-weight:700;color:#1e3a8a;direction:ltr;text-align:left;margin-top:10px}
+.mcard .mp{color:#b91c1c;font-weight:700;font-size:14.5px;border-left:4px solid #b91c1c;padding-left:10px;direction:ltr;text-align:left;margin-top:12px}
+.mcard .opbox{direction:ltr;text-align:left;background:#f5f3ff;border-radius:12px;padding:9px 11px;color:#4c1d95;margin-top:10px;font-size:13px}
+.mcard .cols{display:grid;grid-template-columns:1fr;gap:16px;margin-top:8px}
+.mcard .bigimg{border-radius:16px;overflow:hidden;background:#0f172a;aspect-ratio:16/10;position:relative;cursor:zoom-in}
+.mcard .bigimg img{width:100%;height:100%;object-fit:contain}
+.meet .nav{display:flex;gap:8px;padding:0 12px 14px}
+@media (min-width:1000px){
+  .meet .list{display:block;width:270px;flex:none;background:rgba(255,255,255,.06);border-radius:20px;padding:12px;overflow:auto}
+  .meet .list .g{font-size:11.5px;opacity:.55;margin:10px 6px 4px}
+  .meet .list button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:11px;color:#fff;font-size:14px;text-align:right}
+  .meet .list button.on{background:#fff;color:var(--ink);font-weight:700}
+  .mcard{padding:28px 34px}
+  .mcard .nm{font-size:30px}
+  .mcard .dxl{font-size:20px}
+  .mcard .mp{font-size:18px}
+  .mcard .cols{grid-template-columns:1.1fr 1fr;gap:24px}
+  .mcard .note{font-size:16px}
+}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:grid;place-items:center}
+.lightbox img{max-width:96vw;max-height:88vh}
+.lightbox .cap{position:absolute;bottom:20px;color:#fff;font-size:14px}
+
+/* tables (db) */
+.dbrow{padding:11px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:#fff}
+.dbrow:hover{background:#f8fafc}
+.dbrow input{margin-top:4px;width:18px;height:18px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toolbar .inp{min-height:40px;height:40px;padding:6px 10px;font-size:13px;width:auto}
+.search{position:relative}
+.search .inp{padding-right:38px;width:100%}
+.search svg{position:absolute;right:12px;top:13px;width:18px;height:18px;color:#94a3b8}
+
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:14px;font-weight:600;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:92vw}
+.toast.err{background:#b91c1c}
+.spin{width:22px;height:22px;border:3px solid #cbd5e1;border-top-color:var(--pri);border-radius:50%;animation:sp 1s linear infinite;margin:30px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty{text-align:center;color:var(--mut);padding:30px 10px;font-size:13.5px}
+
+/* login */
+.login{min-height:100vh;display:grid;place-items:center;background:linear-gradient(160deg,#0b1b33,#1e3a8a);padding:20px}
+.login .box{background:#fff;border-radius:26px;padding:28px 24px;width:100%;max-width:380px;text-align:center}
+.login .logo{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#1554d1,#0ea5a4);display:grid;place-items:center;margin:0 auto 14px;color:#fff}
+.login input{text-align:center;font:700 22px Inter;letter-spacing:4px;direction:ltr;text-transform:uppercase}
+.code-show{font:700 30px Inter;letter-spacing:4px;direction:ltr;background:#f1f5f9;border-radius:14px;padding:14px;margin:10px 0;user-select:all}
+@media print{.tabbar,.side,.fab,.actbar{display:none!important}}
+</style></head><body><div id="app"></div>
+<script>window.ENT_URL='%%URL%%';</script>
+<script>/* ENT Department app — front end. Talks to the Apps Script web app in config.js. */
+(function () {
+'use strict';
+
+/* ------------------------------------------------------------ constants */
+// INPATIENT column indexes (0-based)
+const K = { NAME:0, MOBILE:1, DOB:2, AGE:3, GENDER:4, WARD:5, DOA:6, ID:7, DX:8, HX:9, PROGRESS:10, PLAN:11, MEDS:12,
+  ADMBY:13, SURG:14, LABS:15, IMAGING:16, BIOPSY:17, RESULT:18, CULTURE:19, OTHER:20, DISTO:21, DISDATE:22, LP:23, NOTES:24 };
+const IN_LABELS = ['NAME','Mobile Number','DOB','Age','GENDER','WARD','DOA','ID','DIAGNOSIS','ADMISSION HISTORY & EXAMINATION','DAILY PROGRESS','PLAN','MEDICATIONS','ADMITTED BY','SURGERIES','LABS','IMAGING','BIOPSY','RESULT','CULTURE','OTHER TREATMENTS','DISCHARGED TO','DISCHARGE DATE','lp','NOTES'];
+const EDIT_KEYS = { 0:'name',1:'mobile',2:'dob',3:'age',4:'gender',5:'ward',6:'doa',7:'nid',8:'dx',9:'hx',12:'meds',13:'admittedBy',14:'surgeries',15:'labs',16:'imaging',17:'biopsy',18:'result',19:'culture',20:'other',24:'notes' };
+// ENT DATABASE column indexes (0-based)
+const DB = { NAME:0, MOBILE:1, DOB:2, AGE:3, GENDER:4, WARD:5, DOA:6, ID:7, FILE:8, HX:9, EXAM:10, LABS:11, IMAGING:12, DX:13,
+  ADMBY:14, SURG:15, BIOPSY:16, RESULT:17, CULTURE:18, OTHER:19, PROGRESS:20, PLAN:21, DISTO:22, DISDATE:23, DISBY:24, NOTES:25,
+  OUTCOME:26, CATEGORY:27, APPID:28, BXDONE:29 };
+const DB_LABELS = ['NAME','Mobile','DOB','Age','Gender','Ward','DOA','ID','File number','History','Examination','Labs','Imaging','DIAGNOSIS','Admitted by','Surgeries','Biopsy','Result','Culture / antibiotics','Other treatments','Daily progress','Plan','Discharged to','Discharge date','Discharged by','Notes','Outcome','Category','App ID','Biopsy done'];
+
+const GROUPS = [
+  { key: 'new',   title: 'دخول جديد',        color: 'var(--new)',  sub: 'بيتعرض بأول اجتماع' },
+  { key: 'done',  title: 'عمليات انعملت',     color: 'var(--done)', sub: 'بتتعرض باجتماع اليوم اللي بعد العملية' },
+  { key: 'dept',  title: 'حالات القسم',       color: 'var(--dept)' },
+  { key: 'ops',   title: 'عمليات مجدولة',      color: 'var(--op)',   sub: 'حالات العمليات والوفد' },
+  { key: 'trach', title: 'حالات مشتركة - Tracheostomy', color: 'var(--trach)' }
+];
+const SECTION_NAMES = { new: 'دخول جديد', dept: 'حالات القسم', ops: 'حالات العمليات', wafd: 'عمليات الوفد', trach: 'حالات مشتركة - Tracheostomy' };
+const PROCS = {
+  'Nose & sinus': ['Bilateral FESS','Rt FESS','Lt FESS','Revision FESS','Septoplasty','Endoscopic septoplasty','Septorhinoplasty','Bilateral inferior turbinate outfracture','Inferior turbinate reduction','Concha bullosa trimming','Polypectomy','Antrochoanal polyp excision','Frontal sinusotomy','Sphenoidotomy','Middle meatal antrostomy','Nasal packing','Silastic splints','Cauterization','Closed reduction nasal bones'],
+  'Ear': ['Myringotomy + V tube','Myringoplasty','Tympanoplasty','Cortical mastoidectomy','Canal wall down mastoidectomy','Radical mastoidectomy','Meatoplasty','Ear exploration','Excision of preauricular sinus'],
+  'Throat & airway': ['Tonsillectomy','Adenoidectomy','Endoscopic adenoidectomy','Adenotonsillectomy','I&D peritonsillar abscess','DL','DL + biopsy','Microlaryngoscopy + excision','Bronchoscopy','Rigid bronchoscopy + FB removal','Esophagoscopy','Esophagoscopy + FB removal','Tracheostomy','Tracheostomy tube change'],
+  'Head & neck': ['I&D neck abscess','Excision of neck mass','Excisional LN biopsy','Thyroglossal cyst excision (Sistrunk)','Branchial cyst excision','Superficial parotidectomy','Total thyroidectomy','Hemithyroidectomy','Submandibular gland excision','EUA + biopsy']
+};
+const OUTCOMES = [
+  { v: 'Improved', t: 'تحسن (Improved)' },
+  { v: 'Referred', t: 'تحويل (Referred)', needs: true },
+  { v: 'Transferred', t: 'نقل لقسم آخر (Transferred)', needs: true },
+  { v: 'LAMA', t: 'خرج على مسؤوليته (LAMA)' },
+  { v: 'Death', t: 'وفاة (Death)' }
+];
+const AV_COLORS = { new: '#f59e0b', done: '#9333ea', dept: '#2563eb', ops: '#7c3aed', wafd: '#db2777', trach: '#0d9488' };
+
+const ICON = {
+  pts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  meet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  or: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21l9-9M12.2 6.2l5.6 5.6M15 3l6 6-8 8-6-6z"/></svg>',
+  bx: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7 15h10"/></svg>',
+  db: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
+  task: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
+  cam: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>'
+};
+
+/* ---------------------------------------------------------------- state */
+const S = {
+  token: localStorage.getItem('ent_token') || '',
+  me: JSON.parse(localStorage.getItem('ent_me') || 'null'),
+  ward: null, db: null, bx: null, wl: null, users: null,
+  filter: 'all', dbq: { q: '', sort: 'date-desc', outcome: '', cat: '', year: '', bx: '', page: 0, sel: {} , list: '' },
+  bxTab: 'pending', bxq: '', opsTab: 'today', imgCache: {}, meetIdx: 0, modal: false
+};
+
+/* -------------------------------------------------------------- helpers */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initial = n => (String(n || '?').trim().replace(/^(د\.|طفل[ة]?)\s*/, '')[0] || '?');
+const norm = s => String(s || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().replace(/\s+/g, ' ').trim();
+function pd(s) { const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; }
+function fmt(d) { return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
+function todayStr() { return S.ward ? S.ward.today : fmt(new Date()); }
+function today() { return pd(todayStr()) || new Date(new Date().toDateString()); }
+function daysBetween(a, b) { return Math.round((b - a) / 86400000); }
+function isoToDmy(v) { const m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + '/' + (+m[2]) + '/' + m[1] : v; }
+function dmyToIso(v) { const d = pd(v); return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; }
+function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function lastDateIn(text) { let best = null; String(text || '').replace(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/g, (m, d, mo, y) => { const dt = new Date(+(y || today().getFullYear()), +mo - 1, +d); if (!best || dt > best) best = dt; return m; }); return best; }
+function firstDateIn(text) { const m = String(text || '').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/); return m ? new Date(+(m[3] || today().getFullYear()), +m[2] - 1, +m[1]) : null; }
+function mainPlan(p) { const l = String(p || '').split('\n'); const m = l.find(x => /^MAIN PLAN:/i.test(x)); return m ? m.replace(/^MAIN PLAN:\s*/i, '') : (l[0] || ''); }
+function planUpdates(p) { return String(p || '').split('\n').filter(x => x && !/^MAIN PLAN:/i.test(x)); }
+function notesOf(k) { return String(k || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); }
+function toast(msg, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2600); }
+
+const GAS = !!(window.google && google.script && google.script.run);
+function post(body) {
+  if (GAS) return new Promise((res, rej) => google.script.run.withSuccessHandler(t => res(JSON.parse(t))).withFailureHandler(e => rej(new Error(e && e.message || 'ما في اتصال'))).rpc(JSON.stringify(body)));
+  const url = window.ENT_API;
+  if (!url || /PASTE_/.test(url)) return Promise.reject(new Error('عنوان الخادم مش مضبوط بـ config.js'));
+  return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+}
+async function api(action, data) {
+  const j = await post({ action, data, token: S.token, code: data && data.code });
+  if (!j.ok) {
+    if (j.error === 'auth') { logout(true); throw new Error('انتهت الجلسة، ادخل الكود من جديد'); }
+    throw new Error(j.error || 'خطأ');
+  }
+  if (j.me) { S.me = j.me; localStorage.setItem('ent_me', JSON.stringify(j.me)); }
+  return j.data;
+}
+async function run(btn, fn) {
+  const old = btn && btn.innerHTML;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin" style="width:18px;height:18px;margin:0;border-width:2px"></span>'; }
+  try { return await fn(); } catch (e) { toast(e.message, true); throw e; } finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+}
+
+/* ------------------------------------------------------ patient helpers */
+function P(id) { return S.ward && S.ward.patients.find(p => p.id === id); }
+function groupOf(p) {
+  if (p.section === 'ops' || p.section === 'wafd') return p.opDone ? 'done' : 'ops';
+  return p.section;
+}
+function dayOfStay(p) { const d = pd(p.cells[K.DOA]); return d ? daysBetween(d, today()) + 1 : null; }
+function scheduledOpDate(p) {
+  const m = p.meta || {};
+  if (m.opPlanned && pd(m.opPlanned.date)) return pd(m.opPlanned.date);
+  if (p.sub) { const d = firstDateIn(p.sub); if (d) return d; }
+  const mp = mainPlan(p.cells[K.PLAN]); const d2 = firstDateIn(mp); if (d2) return d2;
+  return null;
+}
+function alertsOf(p) {
+  const c = p.cells, out = [], t = today(), now = new Date();
+  const g = groupOf(p);
+  // culture sent without result
+  const cul = c[K.CULTURE];
+  if (cul && /sent|pending|requested|انبعت|مرسل/i.test(cul) && !/result|growth|grew|sensitiv|negative|no growth|isolated|resistant/i.test(cul)) {
+    const d = lastDateIn(cul) || pd(c[K.DOA]);
+    const h = d ? (now - d) / 3600000 : 0;
+    if (h >= 48) out.push({ c: 'p-red', t: 'Culture بدون نتيجة ' + Math.round(h / 24) + ' أيام', k: 'culture' });
+    else out.push({ c: 'p-amb', t: 'Culture مستنية النتيجة', k: 'culture-wait' });
+  }
+  // labs not repeated
+  if (g === 'dept' || g === 'new') {
+    const ld = lastDateIn(c[K.LABS]); const doa = pd(c[K.DOA]);
+    if (ld && daysBetween(ld, t) > 3) out.push({ c: 'p-amb', t: 'آخر Labs ' + ld.getDate() + '/' + (ld.getMonth() + 1), k: 'labs' });
+    else if (!ld && doa && daysBetween(doa, t) >= 2 && g === 'dept') out.push({ c: 'p-amb', t: 'ما في Labs مسجلة', k: 'labs' });
+  }
+  // no daily note
+  if (g === 'dept' || g === 'trach' || g === 'done') {
+    const last = notesOf(c[K.PROGRESS])[0]; const nd = last ? firstDateIn(last) : null; const doa = pd(c[K.DOA]);
+    if (nd && daysBetween(nd, t) >= 2) out.push({ c: 'p-red', t: 'ما في ملاحظة من ' + daysBetween(nd, t) + ' أيام', k: 'note' });
+    else if (!nd && doa && daysBetween(doa, t) >= 1) out.push({ c: 'p-red', t: 'ما في ولا ملاحظة يومية', k: 'note' });
+  }
+  // tracheostomy change
+  if (p.section === 'trach') {
+    const s = c[K.SURG] + '\n' + c[K.PROGRESS] + '\n' + c[K.DX] + '\n' + c[K.HX];
+    const changes = [...s.matchAll(/(\d{1,2}\/\d{1,2}(?:\/\d{4})?)[^\n]{0,60}(tube change|changed|trach(?:eostomy)? change|تغيير)/gi)].map(m => firstDateIn(m[1])).filter(Boolean);
+    let base = changes.sort((a, b) => b - a)[0];
+    let first = false;
+    if (!base) { const tm = s.match(/tracheostomy[^\n]{0,30}?(\d{1,2}\/\d{1,2}\/\d{4})|(\d{1,2}\/\d{1,2}(?:\/\d{4})?)[^\n]{0,20}tracheostomy/i); base = tm ? firstDateIn(tm[1] || tm[2]) : pd(c[K.DOA]); first = true; }
+    if (base) {
+      const due = new Date(base.getTime() + (first ? 7 : 30) * 86400000);
+      const left = daysBetween(t, due);
+      if (left <= 0) out.push({ c: 'p-red', t: 'تغيير Trach مستحق' + (left < 0 ? ' من ' + (-left) + ' يوم' : ' اليوم'), k: 'trach' });
+      else if (left <= 3) out.push({ c: 'p-amb', t: 'تغيير Trach بعد ' + left + ' يوم', k: 'trach' });
+    }
+  }
+  // operation not recorded
+  if (g === 'ops') {
+    const sd = scheduledOpDate(p);
+    if (sd && (sd < t || (daysBetween(sd, t) === 0 && now.getHours() >= 16))) out.push({ c: 'p-red', t: 'العملية ما انسجلت', k: 'op' });
+    else if (sd) out.push({ c: 'p-vio', t: 'عملية ' + (daysBetween(t, sd) === 0 ? 'اليوم' : daysBetween(t, sd) === 1 ? 'بكرة' : sd.getDate() + '/' + (sd.getMonth() + 1)), k: 'op-plan' });
+  }
+  if (p.needsOp && g !== 'ops' && g !== 'done') out.push({ c: 'p-vio', t: 'الخطة عملية', k: 'op-plan' });
+  // pending biopsy
+  if (/pending/i.test(c[K.BIOPSY]) && !c[K.RESULT]) out.push({ c: 'p-amb', t: 'Biopsy pending', k: 'biopsy' });
+  const tasks = (S.ward.tasks || []).filter(x => x.patient === p.id);
+  if (tasks.length) out.push({ c: 'p-blu', t: tasks.length + ' مهمة مفتوحة', k: 'task' });
+  return out;
+}
+
+/* ---------------------------------------------------------------- shell */
+function navItems() {
+  const items = [['ward', 'المرضى', 'pts'], ['meeting', 'الاجتماع', 'meet'], ['ops', 'العمليات', 'or'], ['biopsy', 'Biopsy', 'bx'], ['db', 'الأرشيف', 'db']];
+  return items;
+}
+function shell(active, inner, opts = {}) {
+  const nav = navItems();
+  const side = `<nav class="side"><div class="brand">قسم الأنف والأذن والحنجرة<small>${esc(S.me ? S.me.name : '')}</small></div>
+    ${nav.map(([k, t, i]) => `<a href="#${k}" class="${active === k ? 'on' : ''}">${ICON[i]}${t}</a>`).join('')}
+    <a href="#tasks" class="${active === 'tasks' ? 'on' : ''}">${ICON.task}المهام</a>
+    ${S.me && S.me.role === 'admin' ? `<a href="#admin" class="${active === 'admin' ? 'on' : ''}">${ICON.admin}الإدارة</a>` : ''}
+    <div class="me"><a href="#logout" style="padding:6px 0;color:rgba(255,255,255,.7)">تسجيل خروج</a></div></nav>`;
+  const tab = `<div class="tabbar">${[['ward', 'المرضى', 'pts'], ['meeting', 'الاجتماع', 'meet'], ['ops', 'العمليات', 'or'], ['biopsy', 'Biopsy', 'bx'], ['more', 'المزيد', 'more']]
+    .map(([k, t, i]) => `<a href="#${k}" class="${active === k || (k === 'more' && ['db', 'tasks', 'admin', 'more'].includes(active)) ? 'on' : ''}">${ICON[i]}${t}</a>`).join('')}</div>`;
+  $('#app').innerHTML = `<div class="shell">${side}<main class="main"><div class="page">${inner}</div></main></div>${tab}${opts.after || ''}`;
+}
+
+/* ---------------------------------------------------------------- login */
+function viewLogin(err) {
+  $('#app').innerHTML = `<div class="login"><form class="box" id="lf">
+    <div class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+    <div style="font-size:20px;font-weight:700">قسم الأنف والأذن والحنجرة</div>
+    <div class="mut" style="margin:4px 0 18px;font-size:13px">ادخل كود الدخول الشخصي تبعك</div>
+    <input class="inp" id="code" autocomplete="one-time-code" placeholder="XXXX-XXXX" maxlength="12" autofocus>
+    ${err ? `<div class="errt" style="margin-top:8px">${esc(err)}</div>` : ''}
+    <button class="btn b-pri" style="width:100%;margin-top:14px">دخول</button>
+    <div class="mut" style="font-size:11.5px;margin-top:14px">الكود بتاخده من مسؤول القسم. ما تشاركه مع حدا.</div></form></div>`;
+  $('#lf').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('button');
+    try {
+      const r = await run(b, () => post({ action: 'login', code: $('#code').value }));
+      if (!r.ok) return viewLogin(r.error);
+      S.token = r.token; S.me = r.me;
+      localStorage.setItem('ent_token', r.token); localStorage.setItem('ent_me', JSON.stringify(r.me));
+      location.hash = '#ward'; route();
+    } catch (e2) { viewLogin('ما في اتصال بالخادم'); }
+  };
+}
+function logout(silent) {
+  S.token = ''; S.me = null; localStorage.removeItem('ent_token'); localStorage.removeItem('ent_me');
+  if (!silent) { location.hash = ''; }
+  viewLogin();
+}
+
+/* ----------------------------------------------------------------- ward */
+async function loadWard(force) {
+  if (S.ward && !force) return S.ward;
+  S.ward = await api('ward');
+  return S.ward;
+}
+function pcard(p) {
+  const c = p.cells, g = groupOf(p), day = dayOfStay(p), al = alertsOf(p).slice(0, 4);
+  const op = p.opDone ? `<span class="pill p-vio">✓ انعملت ${esc(p.opDone.split('/').slice(0, 2).join('/'))}</span>` : '';
+  return `<div class="card pc" data-p="${p.id}"><div class="row" style="align-items:flex-start">
+    <div class="av" style="background:${AV_COLORS[g] || '#64748b'}">${esc(initial(c[K.NAME]))}</div>
+    <div class="grow"><div class="row" style="justify-content:space-between;gap:6px"><span class="pname">${esc(c[K.NAME])}</span>
+      <span class="mut" style="font-size:11.5px;white-space:nowrap">${day ? 'اليوم ' + day : ''}${c[K.WARD] ? ' · ' + esc(c[K.WARD]) : ''}</span></div>
+    <span class="dx">${esc(c[K.DX] || '—')}</span>
+    <div class="pills">${op}${al.map(a => `<span class="pill ${a.c}">${esc(a.t)}</span>`).join('')}${p.images.length ? `<span class="pill p-gry">📷 ${p.images.length}</span>` : ''}</div></div></div></div>`;
+}
+function grouped(list) {
+  const out = {};
+  GROUPS.forEach(g => out[g.key] = []);
+  list.forEach(p => { const g = groupOf(p); (out[g] = out[g] || []).push(p); });
+  return out;
+}
+async function viewWard() {
+  shell('ward', '<div class="spin"></div>');
+  try { await loadWard(); } catch (e) { shell('ward', `<div class="empty">${esc(e.message)}</div>`); return; }
+  renderWard();
+}
+function renderWard() {
+  const W = S.ward, pts = W.patients, gr = grouped(pts);
+  const allAlerts = pts.flatMap(p => alertsOf(p).filter(a => /p-red/.test(a.c)).map(a => ({ a, p })));
+  const t = today();
+  const nextMeet = nextMeetingLabel();
+  const presenting = gr.new.length + gr.done.length;
+  const f = S.filter;
+  const filters = [['all', 'الكل'], ['new', 'دخول جديد'], ['dept', 'القسم'], ['ops', 'عمليات'], ['trach', 'Trach'], ['alerts', 'تنبيهات']];
+  let body = '';
+  GROUPS.forEach(g => {
+    let list = gr[g.key] || [];
+    if (f === 'ops' && g.key !== 'ops' && g.key !== 'done') return;
+    if (f !== 'all' && f !== 'alerts' && f !== 'ops' && f !== g.key) return;
+    if (f === 'alerts') list = list.filter(p => alertsOf(p).some(a => /p-red|p-amb/.test(a.c)));
+    if (!list.length && f !== 'all') return;
+    let inner = list.length ? '' : `<div class="empty" style="padding:10px">لا يوجد</div>`;
+    if (g.key === 'ops') {
+      const subs = {};
+      list.forEach(p => { const sd = scheduledOpDate(p); const k = (p.section === 'wafd' ? 'وفد' : 'القسم') + (sd ? ' · ' + sd.getDate() + '/' + (sd.getMonth() + 1) : ''); (subs[k] = subs[k] || []).push(p); });
+      inner += Object.keys(subs).map(k => `<div class="mut" style="font-size:12px;font-weight:600;margin:6px 4px">${esc(k)}</div><div class="grid2">${subs[k].map(pcard).join('')}</div>`).join('');
+    } else inner += `<div class="grid2">${list.map(pcard).join('')}</div>`;
+    body += `<div class="secH"><b><span class="dot" style="background:${g.color}"></span>${g.title}${g.sub ? `<small>· ${g.sub}</small>` : ''}</b><span class="cnt">${list.length}</span></div>${inner}`;
+  });
+  const html = `<div class="top"><div class="grow"><div class="k">${esc(dayName(t))} ${esc(W.today)} · قسم الأنف والأذن والحنجرة</div>
+      <h1>المرضى في القسم <span class="mut" style="font-weight:500">${pts.length}</span></h1></div>
+      <button class="btn sm b-ghost" id="refresh" title="تحديث">↻</button></div>
+    <div class="pad">
+    <div class="hero"><div class="ic">${ICON.meet.replace('<svg', '<svg width="24" height="24"')}</div>
+      <div class="grow"><div style="font-weight:700;font-size:15px">${esc(nextMeet)}</div>
+      <div style="font-size:12px;opacity:.75">${gr.new.length} دخول جديد · ${gr.done.length} عمليات انعملت · ${pts.length} حالة</div></div>
+      <a class="go" href="#meeting">ابدأ</a></div>
+    ${allAlerts.length ? `<div class="alertbox" id="alerts"><b>⚠️ ${allAlerts.length} أشياء لازم تنعمل</b><div>${esc(summarizeAlerts(allAlerts))}</div></div>` : ''}
+    <div class="search" style="margin-top:12px">${ICON.search}<input class="inp" id="wq" placeholder="ابحث باسم المريض أو التشخيص"></div>
+    <div class="seg" style="margin-top:10px">${filters.map(([k, t2]) => `<button data-f="${k}" class="${f === k ? 'on' : ''}">${t2}</button>`).join('')}</div>
+    <div id="wardbody">${body}</div></div>
+    <a class="fab" href="#admit">＋ دخول جديد</a>`;
+  shell('ward', html);
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; renderWard(); });
+  $('#refresh').onclick = async e => { await run(e.currentTarget, () => loadWard(true)); renderWard(); };
+  if ($('#alerts')) $('#alerts').onclick = () => { S.filter = 'alerts'; renderWard(); };
+  $('#wq').oninput = e => {
+    const q = norm(e.target.value);
+    document.querySelectorAll('#wardbody .pc').forEach(el => { const p = P(el.dataset.p); el.style.display = !q || norm(p.cells[K.NAME] + ' ' + p.cells[K.DX] + ' ' + p.cells[K.ID]).includes(q) ? '' : 'none'; });
+  };
+  bindCards();
+}
+function bindCards(root) { (root || document).querySelectorAll('[data-p]').forEach(el => el.onclick = () => { location.hash = '#p/' + el.dataset.p; }); }
+function summarizeAlerts(list) {
+  const c = {}; list.forEach(x => { c[x.a.k] = (c[x.a.k] || 0) + 1; });
+  const L = { culture: 'Culture بدون نتيجة', note: 'بدون ملاحظة يومية', trach: 'تغيير Trach', op: 'عملية ما انسجلت', labs: 'Labs' };
+  return Object.keys(c).map(k => c[k] + ' ' + (L[k] || k)).join(' · ');
+}
+function dayName(d) { return ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d.getDay()]; }
+function isMeetingDay(d) { const u = d.getDay() === 0 ? 7 : d.getDay(); return (S.ward.meetingDays || [1, 2, 3, 4, 6, 7]).includes(u); }
+function nextMeetingLabel() {
+  const now = new Date(); const t = today();
+  const [h, m] = (S.ward.meetingEnd || '09:30').split(':').map(Number);
+  if (isMeetingDay(t) && (now.getHours() < h || (now.getHours() === h && now.getMinutes() < m))) return 'اجتماع اليوم 8:00 الصبح';
+  let d = new Date(t.getTime() + 86400000);
+  for (let i = 0; i < 7 && !isMeetingDay(d); i++) d = new Date(d.getTime() + 86400000);
+  return 'الاجتماع الجاي: ' + dayName(d) + ' 8:00 الصبح';
+}
+
+/* ----------------------------------------------------------- patient page */
+async function viewPatient(id, tab) {
+  if (!S.ward) { shell('ward', '<div class="spin"></div>'); await loadWard(); }
+  const p = P(id);
+  if (!p) { shell('ward', `<div class="empty">المريض مش بالقسم (يمكن طلع أو انتقل). <a href="#ward">رجوع</a></div>`); return; }
+  tab = tab || 'sum';
+  const c = p.cells, g = groupOf(p), day = dayOfStay(p);
+  const notes = notesOf(c[K.PROGRESS]);
+  const al = alertsOf(p);
+  const tabs = [['sum', 'الملخص'], ['notes', 'الملاحظات'], ['inv', 'Labs / Imaging'], ['img', 'صور (' + p.images.length + ')'], ['ops', 'عمليات'], ['all', 'كل البيانات']];
+  let body = '';
+  if (tab === 'sum') {
+    body = `<div class="card blk" style="border-right:4px solid #b91c1c"><div class="h">MAIN PLAN <button class="btn sm b-soft" id="editPlan" style="height:28px">تعديل</button></div>
+        <div class="plan-main ltr">${esc(mainPlan(c[K.PLAN]) || '—')}</div>
+        ${planUpdates(c[K.PLAN]).slice(-3).map(x => `<div class="ltr mut" style="font-size:12.5px;margin-top:3px">${esc(x)}</div>`).join('')}</div>
+      <div class="card blk"><div class="h">DAILY PROGRESS <a href="#p/${p.id}/notes">كل الملاحظات (${notes.length})</a></div>
+        ${notes[0] ? `<div class="note ltr" style="margin-top:4px">${esc(notes[0])}</div>` : '<div class="mut">ما في ملاحظات</div>'}</div>
+      ${al.length ? `<div class="pills" style="margin-top:10px">${al.map(a => `<span class="pill ${a.c}">${esc(a.t)}</span>`).join('')}</div>` : ''}
+      <div class="card blk"><div class="kv">
+        ${kv('DOA', c[K.DOA])}${kv('ID', c[K.ID])}${kv('Mobile', c[K.MOBILE])}${kv('Admitted by', c[K.ADMBY])}
+        ${kv('Medications', c[K.MEDS])}${kv('Labs', lastLine(c[K.LABS]))}${kv('Imaging', lastLine(c[K.IMAGING]))}${kv('Culture', lastLine(c[K.CULTURE]))}
+        ${kv('Biopsy', c[K.BIOPSY])}${kv('Result', c[K.RESULT])}${kv('Surgeries', c[K.SURG])}${kv('Notes', c[K.NOTES])}</div></div>
+      ${tasksBlock(p)}`;
+  } else if (tab === 'notes') {
+    body = `<div class="card blk"><div class="h">ADMISSION HISTORY & EXAMINATION</div><div class="note ltr" style="color:#54196f;font-weight:600">${esc(c[K.HX] || '—')}</div></div>` +
+      notes.map((n, i) => `<div class="card blk"><div class="note ltr ${i ? 'old' : ''}">${esc(n)}</div></div>`).join('') +
+      `<div class="card blk"><div class="h">PLAN</div><div class="note ltr">${esc(c[K.PLAN])}</div></div>`;
+  } else if (tab === 'inv') {
+    body = ['LABS', 'IMAGING', 'CULTURE', 'BIOPSY', 'RESULT', 'OTHER TREATMENTS'].map((h, i) => {
+      const v = c[[K.LABS, K.IMAGING, K.CULTURE, K.BIOPSY, K.RESULT, K.OTHER][i]];
+      return `<div class="card blk"><div class="h">${h}</div><div class="note ltr">${esc(v || '—')}</div></div>`;
+    }).join('') + `<button class="btn b-ghost" style="width:100%;margin-top:10px" id="addInv">＋ إضافة Labs / Imaging / Culture</button>`;
+  } else if (tab === 'img') {
+    body = `<div class="card blk"><div class="thumbs" id="thumbs">${p.images.map(im => thumbHtml(im)).join('')}<label class="thumb add">＋<input type="file" accept="image/*" capture="environment" id="imgIn" hidden></label></div></div>`;
+  } else if (tab === 'ops') {
+    const ops = (p.meta.ops || []);
+    body = `<div class="card blk"><div class="h">SURGERIES (من الشيت)</div><div class="note ltr">${esc(c[K.SURG] || '—')}</div></div>` +
+      ops.map(o => `<div class="card blk"><div class="h">${esc(o.date)} · ${esc(o.surgeon)}${o.assistant ? ' · ' + esc(o.assistant) : ''}</div><div class="ltr" style="font-weight:600">${esc(o.procedures.join(', '))}</div>
+      <div class="mut" style="font-size:12px">Biopsy: ${o.biopsy ? 'Yes (' + esc(o.specimen) + ')' : 'No'} · سجلها ${esc(o.by)}</div></div>`).join('') +
+      (p.meta.opCancelled ? `<div class="banner amb">العملية ما انعملت: ${esc(p.meta.opCancelled.reason)}</div>` : '');
+  } else if (tab === 'all') {
+    body = `<div class="card blk"><table class="fieldtbl">${IN_LABELS.map((l, i) => `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>`).join('')}</table>
+      <button class="btn b-ghost" style="width:100%;margin-top:12px" id="editAll">✎ تعديل البيانات</button>
+      <div class="two" style="margin-top:8px"><select class="inp" id="moveTo">${Object.entries(SECTION_NAMES).map(([k, v]) => `<option value="${k}" ${k === p.section ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn b-soft" id="moveBtn">نقل للقسم</button></div></div>`;
+  }
+  const html = `<div class="phead"><a class="back" href="#ward" style="color:#fff">‹ المرضى</a>
+      <div class="row" style="margin-top:10px;align-items:flex-start"><div class="av" style="background:${AV_COLORS[g]};width:52px;height:52px;font-size:20px;border:2px solid rgba(255,255,255,.3)">${esc(initial(c[K.NAME]))}</div>
+      <div class="grow"><div class="big">${esc(c[K.NAME])}</div><div style="font-size:12.5px;opacity:.78">${esc([c[K.GENDER], c[K.AGE] ? c[K.AGE] + ' سنة' : '', c[K.WARD], SECTION_NAMES[p.section]].filter(Boolean).join(' · '))}</div></div>
+      ${day ? `<div class="dayb"><b>${day}</b><span style="font-size:10.5px;opacity:.8">يوم</span></div>` : ''}</div>
+      <div class="en" style="margin-top:12px;font-size:15.5px;font-weight:600;text-align:right;display:block">${esc(c[K.DX])}</div>
+      ${p.opDone ? `<div class="pill p-vio" style="margin-top:8px">✓ العملية انعملت ${esc(p.opDone)}</div>` : ''}</div>
+    <div class="pad"><div class="seg" style="margin-top:12px">${tabs.map(([k, t]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${body}
+    <div style="height:70px"></div>
+    <div class="actbar"><button class="btn b-pri" id="aNote">✎ ملاحظة اليوم</button><button class="btn b-ghost" id="aOp">✓ عملية</button><button class="btn b-ghost" id="aDis" style="color:#b91c1c">خروج</button></div></div>`;
+  shell('ward', html);
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { location.hash = '#p/' + p.id + '/' + b.dataset.t; });
+  $('#aNote').onclick = () => noteSheet(p);
+  $('#aOp').onclick = () => opSheet(p);
+  $('#aDis').onclick = () => dischargeSheet(p);
+  if ($('#editPlan')) $('#editPlan').onclick = () => planSheet(p);
+  if ($('#addInv')) $('#addInv').onclick = () => invSheet(p);
+  if ($('#editAll')) $('#editAll').onclick = () => editSheet(p);
+  if ($('#moveBtn')) $('#moveBtn').onclick = async e => { const to = $('#moveTo').value; if (to === p.section) return; await run(e.currentTarget, () => api('moveSection', { id: p.id, to })); toast('انتقل'); await loadWard(true); viewPatient(p.id, 'all'); };
+  if ($('#imgIn')) $('#imgIn').onchange = e => uploadFlow(e.target.files[0], p, () => viewPatient(p.id, 'img'));
+  bindThumbs();
+  bindTasks(p);
+}
+function kv(k, v) { return v ? `<div><small>${esc(k)}</small><span class="ltr" style="display:block">${esc(v)}</span></div>` : ''; }
+function lastLine(v) { const l = String(v || '').split('\n').filter(Boolean); return l[l.length - 1] || ''; }
+function tasksBlock(p) {
+  const ts = (S.ward.tasks || []).filter(t => t.patient === p.id);
+  return `<div class="card blk"><div class="h">المهام <button class="btn sm b-soft" id="addTask" style="height:28px">＋ مهمة</button></div>
+    ${ts.length ? ts.map(t => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><div>${esc(t.text)}</div><div class="mut" style="font-size:11.5px">${esc(t.assignee || 'أي حدا')} · من ${esc(t.by)}</div></div><button class="btn sm b-soft" data-done="${t.id}">✓ تم</button></div>`).join('') : '<div class="mut" style="font-size:12.5px">ما في مهام مفتوحة</div>'}</div>`;
+}
+function bindTasks(p) {
+  if ($('#addTask')) $('#addTask').onclick = () => taskSheet(p);
+  document.querySelectorAll('[data-done]').forEach(b => b.onclick = async e => { e.stopPropagation(); await run(b, () => api('taskDone', { id: b.dataset.done })); await loadWard(true); route(); });
+}
+
+/* ------------------------------------------------------------------ modal */
+function modal(html, onMount) {
+  closeModal();
+  const ov = document.createElement('div');
+  ov.className = 'ov'; ov.id = 'ov';
+  ov.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  ov.onclick = e => { if (e.target === ov) closeModal(); };
+  document.body.appendChild(ov); S.modal = true;
+  onMount && onMount(ov);
+  return ov;
+}
+function closeModal() { const o = $('#ov'); if (o) o.remove(); S.modal = false; }
+function field(label, id, opts = {}) {
+  const v = esc(opts.value || '');
+  let input;
+  if (opts.type === 'textarea') input = `<textarea class="inp ${opts.ltr ? 'ltr' : ''}" id="${id}" placeholder="${esc(opts.ph || '')}" ${opts.rows ? `style="min-height:${opts.rows * 24}px"` : ''}>${v}</textarea>`;
+  else if (opts.type === 'select') input = `<select class="inp" id="${id}">${opts.options.map(o => `<option value="${esc(o[0])}" ${o[0] === opts.value ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  else input = `<input class="inp ${opts.ltr ? 'ltr' : ''}" id="${id}" type="${opts.type || 'text'}" value="${v}" placeholder="${esc(opts.ph || '')}" ${opts.list ? `list="${opts.list}"` : ''} ${opts.mode ? `inputmode="${opts.mode}"` : ''}>`;
+  return `<div><div class="lab">${esc(label)}${opts.req ? '<span class="req">*</span>' : ''}</div>${input}<div class="errt hide" id="${id}_e"></div></div>`;
+}
+function val(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+function needAll(list) {
+  let ok = true;
+  list.forEach(([id, msg]) => {
+    const el = document.getElementById(id), e = document.getElementById(id + '_e');
+    const bad = !el || !String(el.value).trim();
+    if (el) el.classList.toggle('err', bad);
+    if (e) { e.textContent = msg; e.classList.toggle('hide', !bad); }
+    if (bad) ok = false;
+  });
+  if (!ok) { const first = document.querySelector('.inp.err'); first && first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  return ok;
+}
+function yn(id, value) { return `<div class="yn" id="${id}" data-v="${value === true ? 'y' : value === false ? 'n' : ''}"><button type="button" class="y ${value === true ? 'on' : ''}" data-v="y">نعم</button><button type="button" class="n ${value === false ? 'on' : ''}" data-v="n">لا</button></div><div class="errt hide" id="${id}_e"></div>`; }
+function bindYn(id, cb) { const w = document.getElementById(id); if (!w) return; w.querySelectorAll('button').forEach(b => b.onclick = () => { w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); cb && cb(b.dataset.v === 'y'); }); }
+function ynVal(id) { const w = document.getElementById(id); return !w || !w.dataset.v ? null : w.dataset.v === 'y'; }
+async function afterSave(msg, id) { closeModal(); toast(msg); await loadWard(true); if (id && P(id)) viewPatient(id, (location.hash.split('/')[2])); else route(); }
+
+/* ------------------------------------------------------------ note sheet */
+function noteSheet(p) {
+  const c = p.cells, day = dayOfStay(p);
+  const pre = (day ? ordinal(day) + ' day of admission as a case of ' + c[K.DX] + '. ' : '');
+  modal(`<h2>ملاحظة يومية</h2><div class="mut" style="font-size:12.5px">${esc(c[K.NAME])} · بتنضاف أول الخلية، والقديمة بتصير رمادي</div>
+    <div class="two">${field('التاريخ', 'n_date', { type: 'date', value: dmyToIso(todayStr()), req: true })}</div>
+    ${field('الملاحظة (English)', 'n_text', { type: 'textarea', ltr: true, value: pre, req: true, rows: 6 })}
+    <div class="chk" style="margin-top:8px">${['Afebrile', 'Vitally stable', 'No new complaints', 'Tolerating oral diet', 'No active bleeding', 'Wound clean', 'Pain controlled'].map(x => `<button type="button" class="chip" data-ins="${x}">${x}</button>`).join('')}</div>
+    ${field('تحديث الخطة (اختياري)', 'n_plan', { ltr: true, ph: 'e.g. Repeat CBC tomorrow' })}
+    <div class="two">${field('Labs اليوم (اختياري)', 'n_labs', { ltr: true, ph: 'WBC 9, Hb 12' })}${field('Culture (اختياري)', 'n_cul', { ltr: true, ph: 'Pus culture sent' })}</div>
+    ${field('اسم الدكتور اللي فحص (اختياري)', 'n_by', { ph: 'Dr. ...' })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="n_save">حفظ الملاحظة</button></div>`, () => {
+    document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { const t = $('#n_text'); t.value = t.value.replace(/\s*$/, '') + (t.value.trim() ? ', ' : '') + b.dataset.ins.toLowerCase().replace(/^./, s => t.value.trim() ? s : s.toUpperCase()); t.focus(); });
+    $('#n_save').onclick = async e => {
+      if (!needAll([['n_date', 'التاريخ إجباري'], ['n_text', 'اكتب الملاحظة']])) return;
+      if (val('n_text') === pre.trim()) { needAll([['n_text_x', '']]); $('#n_text_e').textContent = 'كمّل الملاحظة'; $('#n_text_e').classList.remove('hide'); return; }
+      await run(e.currentTarget, () => api('note', { id: p.id, date: isoToDmy(val('n_date')), text: val('n_text'), planUpdate: val('n_plan'), labs: val('n_labs'), culture: val('n_cul'), cultureSent: /sent/i.test(val('n_cul')), by: val('n_by') }));
+      afterSave('انحفظت الملاحظة', p.id);
+    };
+  });
+}
+
+/* ------------------------------------------------------------ plan sheet */
+function planSheet(p) {
+  modal(`<h2>الخطة</h2>
+    ${field('MAIN PLAN', 'pl_main', { ltr: true, value: mainPlan(p.cells[K.PLAN]) })}
+    ${field('تحديث بتاريخ اليوم (اختياري)', 'pl_up', { ltr: true })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="pl_save">حفظ</button></div>`, () => {
+    $('#pl_save').onclick = async e => {
+      if (!val('pl_main') && !val('pl_up')) return;
+      const main = val('pl_main') !== mainPlan(p.cells[K.PLAN]) ? val('pl_main') : '';
+      await run(e.currentTarget, () => api('plan', { id: p.id, main, update: val('pl_up') }));
+      afterSave('انحفظت الخطة', p.id);
+    };
+  });
+}
+
+/* ------------------------------------------------------------ investigations */
+function invSheet(p) {
+  modal(`<h2>إضافة نتائج</h2><div class="mut" style="font-size:12.5px">بتنضاف بتاريخها بالعمود الصح بالشيت</div>
+    ${field('التاريخ', 'i_date', { type: 'date', value: dmyToIso(todayStr()) })}
+    ${field('LABS', 'i_labs', { ltr: true, ph: 'WBC 12, Hb 11, CRP 40' })}
+    ${field('IMAGING', 'i_img', { ltr: true, ph: 'CT neck: ...' })}
+    ${field('CULTURE', 'i_cul', { ltr: true, ph: 'Pus culture: Staph aureus, sensitive to ...' })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="i_save">حفظ</button></div>`, () => {
+    $('#i_save').onclick = async e => {
+      const d = { id: p.id, date: isoToDmy(val('i_date')) };
+      const f = {};
+      const dd = isoToDmy(val('i_date')).split('/').slice(0, 2).join('/');
+      const add = (col, v) => v ? (p.cells[col] ? p.cells[col] + '\n' : '') + dd + ': ' + v : null;
+      if (val('i_labs')) f.labs = add(K.LABS, val('i_labs'));
+      if (val('i_img')) f.imaging = add(K.IMAGING, val('i_img'));
+      if (val('i_cul')) f.culture = add(K.CULTURE, val('i_cul'));
+      if (!Object.keys(f).length) return;
+      await run(e.currentTarget, () => api('edit', { id: d.id, fields: f }));
+      afterSave('انحفظت', p.id);
+    };
+  });
+}
+
+/* ------------------------------------------------------------ edit all */
+function editSheet(p) {
+  const c = p.cells;
+  const keys = Object.keys(EDIT_KEYS).map(Number);
+  modal(`<h2>تعديل البيانات</h2><div class="mut" style="font-size:12.5px">للتصحيح. الملاحظات والخطة بتنضاف من أزرارها.</div>
+    ${keys.map(i => field(IN_LABELS[i], 'e_' + i, { value: i === K.MEDS ? c[i] : c[i], ltr: i >= K.DX && i !== K.ADMBY, type: [K.HX, K.MEDS, K.SURG, K.LABS, K.IMAGING, K.CULTURE, K.OTHER, K.NOTES, K.BIOPSY, K.RESULT].includes(i) ? 'textarea' : 'text', req: [K.NAME, K.AGE, K.DX, K.WARD].includes(i) })).join('')}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="e_save">حفظ التعديلات</button></div>`, () => {
+    $('#e_save').onclick = async e => {
+      if (!needAll([['e_0', 'إجباري'], ['e_3', 'إجباري'], ['e_8', 'إجباري'], ['e_5', 'إجباري']])) return;
+      const fields = {};
+      keys.forEach(i => { const v = document.getElementById('e_' + i).value; if (v !== c[i]) fields[EDIT_KEYS[i]] = v; });
+      if (!Object.keys(fields).length) return closeModal();
+      await run(e.currentTarget, () => api('edit', { id: p.id, fields }));
+      afterSave('انحفظت التعديلات', p.id);
+    };
+  });
+}
+
+/* --------------------------------------------------------------- tasks */
+function taskSheet(p) {
+  modal(`<h2>مهمة جديدة</h2><div class="mut" style="font-size:12.5px">${p ? esc(p.cells[K.NAME]) : ''}</div>
+    ${field('المهمة', 't_text', { req: true, ph: 'مثلاً: Repeat CBC + CRP' })}
+    ${field('لمين؟ (اختياري)', 't_who', { ph: 'د. ...' })}
+    <label class="row" style="margin-top:10px;font-size:13px"><input type="checkbox" id="t_plan" checked> تنضاف كمان لخطة المريض بتاريخ اليوم</label>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="t_save">حفظ</button></div>`, () => {
+    $('#t_save').onclick = async e => {
+      if (!needAll([['t_text', 'اكتب المهمة']])) return;
+      await run(e.currentTarget, () => api('taskAdd', { patient: p ? p.id : '', name: p ? p.cells[K.NAME] : '', text: val('t_text'), assignee: val('t_who'), toPlan: $('#t_plan').checked }));
+      closeModal(); toast('انحفظت المهمة'); await loadWard(true); if (!$('.meet')) route(); else renderMeeting();
+    };
+  });
+}
+
+/* ---------------------------------------------------------- operation */
+function opFields(p, prefix) {
+  const sd = scheduledOpDate(p);
+  return `<div class="lab">شو العمليات اللي انعملت؟<span class="req">*</span></div>
+    <div class="search">${ICON.search}<input class="inp ltr" id="${prefix}_q" placeholder="Search procedure / اكتب عملية مش بالقائمة"></div>
+    <div id="${prefix}_sel" class="chk" style="margin-top:8px"></div>
+    <div id="${prefix}_list" style="max-height:210px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:8px">
+      ${Object.entries(PROCS).map(([g, l]) => `<div class="mut" style="font-size:11px;font-weight:700;margin:4px 2px">${g}</div><div class="chk">${l.map(x => `<button type="button" class="chip" data-proc="${esc(x)}">${esc(x)}</button>`).join('')}</div>`).join('')}</div>
+    <div class="errt hide" id="${prefix}_procs_e">اختار عملية وحدة على الأقل</div>
+    <div class="two">${field('تاريخ العملية', prefix + '_date', { type: 'date', value: dmyToIso(sd && sd <= today() ? fmt(sd) : todayStr()), req: true })}${field('التخدير', prefix + '_an', { type: 'select', options: [['GA', 'GA'], ['LA', 'LA'], ['Sedation', 'Sedation'], ['', '—']], value: 'GA' })}</div>
+    <div class="two">${field('الجراح', prefix + '_sur', { req: true, ph: 'Dr. ...', list: 'docs' })}${field('المساعد', prefix + '_as', { ph: 'Dr. ...', list: 'docs' })}</div>
+    ${field('Findings / ملاحظات (اختياري)', prefix + '_find', { type: 'textarea', ltr: true, rows: 3 })}
+    <div class="lab">انعمل Biopsy / أخذت عينة للـ Histopathology؟<span class="req">*</span></div>${yn(prefix + '_bx')}
+    <div id="${prefix}_bxw" class="hide">${field('العينة (Specimen)', prefix + '_spec', { ltr: true, req: true, ph: 'e.g. Rt VC lesion' })}</div>
+    <datalist id="docs">${doctorNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+}
+function doctorNames() {
+  const s = new Set();
+  (S.ward ? S.ward.patients : []).forEach(p => String(p.cells[K.ADMBY]).split(/[,،]/).forEach(x => { x = x.trim(); if (x) s.add(x); }));
+  if (S.me) s.add(S.me.name);
+  return [...s].slice(0, 40);
+}
+function bindOpFields(prefix) {
+  const sel = new Set();
+  const draw = () => { $('#' + prefix + '_sel').innerHTML = [...sel].map(x => `<button type="button" class="chip on" data-rm="${esc(x)}">✓ ${esc(x)} ✕</button>`).join(''); document.querySelectorAll('#' + prefix + '_sel [data-rm]').forEach(b => b.onclick = () => { sel.delete(b.dataset.rm); sync(); }); };
+  const sync = () => { document.querySelectorAll('#' + prefix + '_list [data-proc]').forEach(b => b.classList.toggle('on', sel.has(b.dataset.proc))); draw(); };
+  document.querySelectorAll('#' + prefix + '_list [data-proc]').forEach(b => b.onclick = () => { sel.has(b.dataset.proc) ? sel.delete(b.dataset.proc) : sel.add(b.dataset.proc); sync(); });
+  const q = $('#' + prefix + '_q');
+  q.oninput = () => { const v = q.value.toLowerCase(); document.querySelectorAll('#' + prefix + '_list [data-proc]').forEach(b => b.style.display = !v || b.dataset.proc.toLowerCase().includes(v) ? '' : 'none'); };
+  q.onkeydown = e => { if (e.key === 'Enter' && q.value.trim()) { e.preventDefault(); sel.add(q.value.trim()); q.value = ''; q.oninput(); sync(); } };
+  q.insertAdjacentHTML('afterend', `<button type="button" class="btn sm b-soft" style="margin-top:6px" id="${prefix}_addq">＋ إضافة المكتوب</button>`);
+  $('#' + prefix + '_addq').onclick = () => { if (q.value.trim()) { sel.add(q.value.trim()); q.value = ''; q.oninput(); sync(); } };
+  bindYn(prefix + '_bx', y => $('#' + prefix + '_bxw').classList.toggle('hide', !y));
+  return () => {
+    const ok1 = needAll([[prefix + '_date', 'التاريخ إجباري'], [prefix + '_sur', 'اكتب اسم الجراح']]);
+    const e = $('#' + prefix + '_procs_e'); e.classList.toggle('hide', sel.size > 0);
+    const b = ynVal(prefix + '_bx'); $('#' + prefix + '_bx_e').textContent = 'جاوب: انعمل Biopsy ولا لا؟'; $('#' + prefix + '_bx_e').classList.toggle('hide', b !== null);
+    const ok3 = !b || needAll([[prefix + '_spec', 'اكتب العينة']]);
+    if (!ok1 || !sel.size || b === null || !ok3) return null;
+    return { procedures: [...sel], date: isoToDmy(val(prefix + '_date')), anesthesia: val(prefix + '_an'), surgeon: val(prefix + '_sur'), assistant: val(prefix + '_as'), findings: val(prefix + '_find'), biopsy: b, specimen: val(prefix + '_spec') };
+  };
+}
+function opSheet(p) {
+  modal(`<h2>✓ تسجيل العملية</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · بتنكتب بالـ SURGERIES وبالـ DAILY PROGRESS${p.section === 'wafd' || p.section === 'ops' ? ' وبتتعلّم Done بقائمة الانتظار' : ''}</div>
+    ${p.opDone ? `<div class="banner amb">في عملية مسجلة بتاريخ ${esc(p.opDone)}. لو هاي عملية تانية كمّل.</div>` : ''}
+    ${opFields(p, 'o')}
+    <div class="foot"><button class="btn b-grn" style="width:100%" id="o_save">حفظ العملية</button>
+    <button class="btn b-ghost" style="width:100%;margin-top:8px" id="o_cancel">العملية ما انعملت (تأجلت / ألغيت)</button></div>`, () => {
+    const get = bindOpFields('o');
+    $('#o_save').onclick = async e => { const d = get(); if (!d) return; await run(e.currentTarget, () => api('operation', Object.assign({ id: p.id }, d))); afterSave('انسجلت العملية', p.id); };
+    $('#o_cancel').onclick = () => cancelOpSheet(p);
+  });
+}
+function cancelOpSheet(p) {
+  modal(`<h2>العملية ما انعملت</h2>${field('السبب', 'c_reason', { req: true, ltr: true, ph: 'e.g. Postponed: high INR / URTI / no OR time' })}
+    ${field('التاريخ', 'c_date', { type: 'date', value: dmyToIso(todayStr()) })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="c_save">حفظ</button></div>`, () => {
+    $('#c_save').onclick = async e => { if (!needAll([['c_reason', 'اكتب السبب']])) return; await run(e.currentTarget, () => api('operation', { id: p.id, cancelled: true, reason: val('c_reason'), date: isoToDmy(val('c_date')) })); afterSave('انحفظ', p.id); };
+  });
+}
+
+/* ----------------------------------------------------------- discharge */
+function dischargeSheet(p) {
+  const needOp = p.needsOp;
+  const bxAnswered = !!(p.meta && p.meta.biopsyAnswered);
+  modal(`<h2>خروج: ${esc(p.cells[K.NAME])}</h2>
+    ${needOp ? `<div class="banner red"><b>⛔ ما بتقدر تعمل خروج قبل ما تسجل العملية</b><div style="font-size:12px;margin-top:2px">${p.section === 'ops' || p.section === 'wafd' ? 'المريض بحالات العمليات' : 'الخطة: ' + esc(mainPlan(p.cells[K.PLAN]))} وما في عملية مسجلة.</div></div>
+      <div class="seg" style="margin-top:10px"><button class="on" data-om="done">العملية انعملت</button><button data-om="no">ما انعملت</button></div>
+      <div id="dop">${opFields(p, 'd')}</div><div id="dno" class="hide">${field('ليش ما انعملت؟', 'd_reason', { req: true, ltr: true, ph: 'e.g. Refused surgery / postponed' })}</div>
+      <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>` : ''}
+    <div class="lab">تاريخ الخروج الفعلي<span class="req">*</span></div>
+    <input class="inp" type="date" id="d_dd" value="${dmyToIso(todayStr())}" max="${dmyToIso(todayStr())}" min="${dmyToIso(p.cells[K.DOA])}">
+    <div class="errt hide" id="d_dd_e"></div>
+    <div class="banner amb hide" id="d_late"></div>
+    <div class="lab">الـ Outcome<span class="req">*</span></div>
+    <div class="chk" id="d_out">${OUTCOMES.map(o => `<button type="button" class="chip ar" data-o="${o.v}">${o.t}</button>`).join('')}</div>
+    <div class="errt hide" id="d_out_e">اختار الـ Outcome</div>
+    <div id="d_refw" class="hide">${field('محوّل لوين؟', 'd_ref', { req: true, ph: 'e.g. Pediatric surgery / Al-Shifa' })}</div>
+    <div id="d_homew">${field('خرج إلى', 'd_to', { value: 'Home' })}</div>
+    ${!bxAnswered && !needOp ? `<div class="lab">انعمل Biopsy خلال هالدخول؟<span class="req">*</span></div>${yn('d_bx2')}<div id="d_bx2w" class="hide">${field('العينة', 'd_spec2', { ltr: true, req: true })}${field('الإجراء', 'd_proc2', { ltr: true })}</div>` : ''}
+    ${field('ملخص الخروج (اختياري، بينضاف كملاحظة)', 'd_sum', { type: 'textarea', ltr: true, rows: 3, ph: 'Discharged in good condition on ... F/U clinic after 1 week.' })}
+    ${field('تصنيف للأرشيف (اختياري)', 'd_cat', { list: 'cats', ph: 'مثلاً: CRSwNP / Deep neck infection' })}
+    <datalist id="cats">${categories().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="foot"><button class="btn b-red" style="width:100%" id="d_save">تأكيد الخروج ونقله للأرشيف</button>
+    <div class="mut" style="font-size:11px;text-align:center;margin-top:6px">ينتقل لـ ENT DATABASE بالأعمدة الصح وينحذف من INPATIENT</div></div>`, () => {
+    let mode = 'done', outcome = '';
+    const getOp = needOp ? bindOpFields('d') : null;
+    document.querySelectorAll('[data-om]').forEach(b => b.onclick = () => { mode = b.dataset.om; document.querySelectorAll('[data-om]').forEach(x => x.classList.toggle('on', x === b)); $('#dop').classList.toggle('hide', mode !== 'done'); $('#dno').classList.toggle('hide', mode === 'done'); });
+    document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
+      outcome = b.dataset.o; document.querySelectorAll('[data-o]').forEach(x => x.classList.toggle('on', x === b));
+      const o = OUTCOMES.find(x => x.v === outcome); $('#d_refw').classList.toggle('hide', !o.needs); $('#d_homew').classList.toggle('hide', outcome !== 'Improved');
+    });
+    bindYn('d_bx2', y => $('#d_bx2w').classList.toggle('hide', !y));
+    const late = () => { const d = pd(isoToDmy(val('d_dd'))), t = today(); const el = $('#d_late'); if (d && d < t) { el.textContent = 'المريض خرج ' + fmt(d) + ' وإنت بتسجل الخروج اليوم ' + fmt(t) + '. بنحط ' + fmt(d) + ' بالشيت.'; el.classList.remove('hide'); } else el.classList.add('hide'); };
+    $('#d_dd').onchange = late;
+    $('#d_save').onclick = async e => {
+      let ok = needAll([['d_dd', 'اختار تاريخ الخروج']]);
+      const dd = pd(isoToDmy(val('d_dd'))), doa = pd(p.cells[K.DOA]);
+      if (dd && dd > today()) { $('#d_dd_e').textContent = 'التاريخ بالمستقبل'; $('#d_dd_e').classList.remove('hide'); ok = false; }
+      if (dd && doa && dd < doa) { $('#d_dd_e').textContent = 'قبل تاريخ الدخول'; $('#d_dd_e').classList.remove('hide'); ok = false; }
+      $('#d_out_e').classList.toggle('hide', !!outcome); if (!outcome) ok = false;
+      const o = OUTCOMES.find(x => x.v === outcome);
+      if (o && o.needs && !needAll([['d_ref', 'اكتب لوين']])) ok = false;
+      let op = null, cancel = null;
+      if (needOp && outcome !== 'Death') {
+        if (mode === 'done') { op = getOp(); if (!op) ok = false; }
+        else { if (!needAll([['d_reason', 'اكتب السبب']])) ok = false; else cancel = val('d_reason'); }
+      }
+      let bx = null;
+      if (!bxAnswered && !needOp) { bx = ynVal('d_bx2'); $('#d_bx2_e').textContent = 'جاوب على سؤال الـ Biopsy'; $('#d_bx2_e').classList.toggle('hide', bx !== null); if (bx === null) ok = false; if (bx && !needAll([['d_spec2', 'اكتب العينة']])) ok = false; }
+      if (!ok) { const er = document.querySelector('.errt:not(.hide)'); er && er.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      await run(e.currentTarget, async () => {
+        if (op) await api('operation', Object.assign({ id: p.id }, op));
+        if (cancel) await api('operation', { id: p.id, cancelled: true, reason: cancel, date: isoToDmy(val('d_dd')) });
+        const r = await api('discharge', { id: p.id, date: isoToDmy(val('d_dd')), outcome, referredTo: val('d_ref'), disTo: val('d_to'), biopsy: op ? op.biopsy : bx, specimen: val('d_spec2'), biopsyProc: val('d_proc2'), summary: val('d_sum'), category: val('d_cat') });
+        closeModal();
+        toast('طلع المريض وانتقل للأرشيف (صف ' + r.dbRow + ')');
+        if (r.previous && r.previous.length) setTimeout(() => toast('انتبه: إله ' + r.previous.length + ' دخول سابق بالأرشيف'), 2700);
+        S.db = null; await loadWard(true); location.hash = '#ward';
+      });
+    };
+  });
+}
+function categories() {
+  const s = new Set();
+  if (S.db) S.db.rows.forEach(r => { if (r.c[DB.CATEGORY]) s.add(r.c[DB.CATEGORY]); });
+  return [...s].sort();
+}
+
+/* ----------------------------------------------------------- admission */
+const ADM = { step: 1, d: {} };
+function viewAdmit() {
+  if (!S.ward) { loadWard().then(viewAdmit).catch(e => toast(e.message, true)); shell('ward', '<div class="spin"></div>'); return; }
+  const d = ADM.d, st = ADM.step;
+  const bar = [1, 2, 3].map(i => `<i style="width:28px;height:5px;border-radius:3px;display:inline-block;background:${i < st ? 'var(--green)' : i === st ? 'var(--pri)' : '#d4dbe6'}"></i>`).join(' ');
+  let body = '';
+  if (st === 1) {
+    body = `<button class="card" id="wlbtn" style="width:100%;padding:12px;display:flex;align-items:center;gap:10px;border-style:dashed;border-color:#93c5fd;background:#f8fbff;text-align:right">
+        <span style="font-size:18px">🔎</span><span class="grow"><b>جاي من قائمة الانتظار؟</b><div class="mut" style="font-size:11.5px">ابحث بالاسم وبتتعبى البيانات لحالها</div></span></button>
+      <div class="lab">نوع الدخول<span class="req">*</span></div>
+      <div class="seg" id="a_sec">${[['new', 'دخول للقسم'], ['ops', 'دخول لعملية'], ['wafd', 'وفد'], ['trach', 'Trach / مشترك']].map(([k, t]) => `<button type="button" data-s="${k}" class="${(d.section || 'new') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${field('اسم المريض الرباعي', 'a_name', { req: true, value: d.name })}
+      <div id="a_prev"></div>
+      <div class="two">${field('العمر', 'a_age', { req: true, value: d.age, mode: 'numeric' })}${field('الجنس', 'a_gender', { type: 'select', options: [['', '—'], ['Male', 'ذكر'], ['Female', 'أنثى']], value: d.gender })}</div>
+      <div class="two">${field('رقم الهوية', 'a_nid', { value: d.nid, mode: 'numeric' })}${field('الجوال', 'a_mobile', { value: d.mobile, mode: 'tel' })}</div>
+      <div class="two">${field('تاريخ الميلاد', 'a_dob', { value: d.dob, ph: 'سنة أو تاريخ' })}${field('القسم / الغرفة', 'a_ward', { req: true, value: d.ward, list: 'wards' })}</div>
+      <datalist id="wards">${[...new Set(S.ward.patients.map(p => p.cells[K.WARD]).filter(Boolean).concat(['جراحة رجال', 'جراحة حريم', 'جراحة ميداني', 'أطفال', 'ICU', 'عناية متوسطة', 'PICU', 'NICU']))].map(w => `<option value="${esc(w)}">`).join('')}</datalist>
+      <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || todayStr()), req: true })}${field('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
+      <div id="a_opw" class="${['ops', 'wafd'].includes(d.section) ? '' : 'hide'}"><div class="two">${field('تاريخ العملية', 'a_opdate', { type: 'date', value: dmyToIso(d.opDate || ''), req: true })}${field('العملية', 'a_opname', { ltr: true, value: d.opName, req: true, ph: 'FESS' })}</div></div>`;
+  } else if (st === 2) {
+    body = `${field('DIAGNOSIS', 'a_dx', { req: true, ltr: true, value: d.dx })}
+      ${field('ADMISSION HISTORY & EXAMINATION', 'a_hx', { type: 'textarea', ltr: true, value: d.hx, rows: 6, ph: 'xx y/o male, no CMI, no drug allergy, c/o ... O/E: ...' })}
+      ${field('Labs الدخول', 'a_labs', { ltr: true, value: d.labs, ph: 'WBC 9, Hb 13, PLT 250' })}
+      ${field('Imaging', 'a_imaging', { ltr: true, value: d.imaging, ph: 'CT sinus: ...' })}
+      ${field('العلاج / MEDICATIONS (كل دواء بسطر)', 'a_meds', { type: 'textarea', ltr: true, req: true, value: d.meds, rows: 4, ph: 'Rocephin 1 g IV q12h\nFlagyl 500 mg q8h' })}
+      ${field('MAIN PLAN', 'a_plan', { req: true, ltr: true, value: d.plan, ph: 'IV antibiotics / FESS ...' })}
+      ${field('Culture', 'a_culture', { ltr: true, value: d.culture, ph: 'Pus culture sent' })}
+      ${field('تصنيف (اختياري، للأبحاث)', 'a_cat', { value: d.category, list: 'cats' })}
+      <datalist id="cats">${categories().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+  } else {
+    const rows = [['النوع', SECTION_NAMES[d.section || 'new']], ['الاسم', d.name], ['العمر', d.age], ['الجنس', d.gender], ['الهوية', d.nid], ['الجوال', d.mobile], ['القسم / الغرفة', d.ward], ['تاريخ الدخول', d.doa], ['أدخله', d.admittedBy],
+      ['DIAGNOSIS', d.dx], ['History', d.hx], ['Labs', d.labs], ['Imaging', d.imaging], ['Medications', d.meds], ['MAIN PLAN', d.plan], ['Culture', d.culture], ['العملية', d.opDate ? d.opDate + ' · ' + d.opName : '']];
+    body = `<div class="card blk"><table class="fieldtbl">${rows.filter(r => r[1]).map(r => `<tr><td>${esc(r[0])}</td><td class="v">${esc(r[1])}</td></tr>`).join('')}</table></div>
+      <div class="banner grn">✓ كل الحقول الإجبارية تعبّت. بعد الحفظ بينضاف صف جديد بالشيت تحت "${esc(SECTION_NAMES[d.section || 'new'])}".</div>`;
+  }
+  const html = `<div class="top"><div class="grow"><a class="k" href="#ward" id="a_x">‹ إلغاء</a><h1>دخول جديد</h1></div><div style="text-align:left"><div class="mut" style="font-size:11.5px">خطوة ${st} من 3</div>${bar}</div></div>
+    <div class="pad" style="max-width:640px">${body}<div class="missing errt hide" id="a_miss" style="text-align:center;margin-top:14px;font-size:12.5px"></div>
+    <div class="two" style="margin-top:16px">${st > 1 ? '<button class="btn b-ghost" id="a_back">رجوع</button>' : ''}<button class="btn b-pri" id="a_next">${st === 3 ? 'حفظ الدخول' : 'التالي'}</button></div><div style="height:30px"></div></div>`;
+  shell('ward', html);
+  const collect = () => {
+    const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
+    const map = { a_name: 'name', a_age: 'age', a_gender: 'gender', a_nid: 'nid', a_mobile: 'mobile', a_dob: 'dob', a_ward: 'ward', a_by: 'admittedBy', a_opname: 'opName', a_dx: 'dx', a_hx: 'hx', a_labs: 'labs', a_imaging: 'imaging', a_meds: 'meds', a_plan: 'plan', a_culture: 'culture', a_cat: 'category' };
+    Object.keys(map).forEach(id => { const v = g(id); if (v !== undefined) d[map[id]] = v; });
+    if (g('a_doa') !== undefined) d.doa = isoToDmy(g('a_doa'));
+    if (g('a_opdate') !== undefined) d.opDate = g('a_opdate') ? isoToDmy(g('a_opdate')) : '';
+  };
+  document.querySelectorAll('#a_sec [data-s]').forEach(b => b.onclick = () => { collect(); d.section = b.dataset.s; document.querySelectorAll('#a_sec [data-s]').forEach(x => x.classList.toggle('on', x === b)); $('#a_opw').classList.toggle('hide', !['ops', 'wafd'].includes(d.section)); });
+  if ($('#wlbtn')) $('#wlbtn').onclick = () => { collect(); waitlistPicker(); };
+  if ($('#a_name')) $('#a_name').onblur = () => checkPrevious(val('a_name'), val('a_nid'));
+  $('#a_x').onclick = () => { ADM.step = 1; ADM.d = {}; };
+  if ($('#a_back')) $('#a_back').onclick = () => { collect(); ADM.step--; viewAdmit(); };
+  $('#a_next').onclick = async e => {
+    collect();
+    let req = [];
+    if (st === 1) { req = [['a_name', 'الاسم إجباري'], ['a_age', 'العمر إجباري'], ['a_ward', 'لازم تختار وين المريض نايم'], ['a_doa', 'تاريخ الدخول'], ['a_by', 'مين أدخله']]; if (['ops', 'wafd'].includes(d.section)) req.push(['a_opdate', 'تاريخ العملية إجباري'], ['a_opname', 'اكتب العملية']); }
+    if (st === 2) req = [['a_dx', 'التشخيص إجباري'], ['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
+    if (!needAll(req)) { const m = $('#a_miss'); m.textContent = 'ناقص: ' + req.filter(([id]) => !val(id)).map(r => r[1].replace(/ إجباري[ة]?|لازم |اكتب /g, '')).join('، '); m.classList.remove('hide'); return; }
+    if (st < 3) { ADM.step++; viewAdmit(); window.scrollTo(0, 0); return; }
+    const r = await run(e.currentTarget, () => api('admit', Object.assign({}, d, { section: d.section || 'new' })));
+    ADM.step = 1; ADM.d = {};
+    toast('انضاف المريض'); await loadWard(true); location.hash = '#p/' + r.id;
+  };
+}
+async function checkPrevious(name, nid) {
+  const box = $('#a_prev'); if (!box || !name || name.length < 5) return;
+  try {
+    if (!S.db) S.db = await api('database');
+    const n = norm(name), id = String(nid || '').replace(/\D/g, '');
+    const hits = S.db.rows.filter(r => norm(r.c[0]) === n || (id.length >= 6 && String(r.c[DB.ID]).replace(/\D/g, '') === id));
+    const inWard = S.ward.patients.filter(p => norm(p.cells[0]) === n);
+    box.innerHTML = (inWard.length ? `<div class="banner red">المريض موجود بالقسم حالياً! <a href="#p/${inWard[0].id}">افتح ملفه</a></div>` : '') +
+      (hits.length ? `<div class="banner amb">إله ${hits.length} دخول سابق بالأرشيف: ${hits.slice(-3).map(h => esc(h.c[DB.DOA] || '?') + ' (' + esc(h.c[DB.DX] || '').slice(0, 30) + ')').join('، ')}</div>` : '');
+  } catch (e) {}
+}
+async function waitlistPicker() {
+  modal(`<h2>من قائمة الانتظار</h2><div class="search" style="margin-top:10px">${ICON.search}<input class="inp" id="wl_q" placeholder="اسم أو رقم هوية"></div><div id="wl_list"><div class="spin"></div></div>`, async () => {
+    try { if (!S.wl) S.wl = await api('waitlist'); } catch (e) { $('#wl_list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const draw = () => {
+      const q = norm(val('wl_q'));
+      const list = S.wl.filter(x => x.status !== 'done' && (!q || norm(x.name + ' ' + x.nid + ' ' + x.dx).includes(q)))
+        .sort((a, b) => (a.status === 'scheduled' ? 0 : 1) - (b.status === 'scheduled' ? 0 : 1)).slice(0, 60);
+      $('#wl_list').innerHTML = list.map((x, i) => `<div class="dbrow" data-wl="${x.row}"><div class="grow"><b>${esc(x.name)}</b> <span class="mut">${esc(x.age)}</span>
+        <div class="dx" style="text-align:left">${esc(x.dx)} → ${esc(x.surgery)}</div>
+        <div class="pills">${x.status === 'scheduled' ? `<span class="pill p-vio">مجدولة ${esc(x.date)}</span>` : '<span class="pill p-gry">Pending</span>'}${x.wafd ? '<span class="pill p-pnk">وفد</span>' : ''}</div></div></div>`).join('') || '<div class="empty">ما في نتائج</div>';
+      document.querySelectorAll('[data-wl]').forEach(el => el.onclick = () => {
+        const x = S.wl.find(w => String(w.row) === el.dataset.wl);
+        Object.assign(ADM.d, { name: x.name.trim(), age: x.age && x.age !== '0' ? x.age : '', nid: x.nid && x.nid !== '0' ? x.nid : '', mobile: x.mobile, dx: x.dx, plan: x.surgery + (x.date ? ' ' + x.date.split('/').slice(0, 2).join('/') : ''),
+          opName: x.surgery, opDate: x.date || '', section: x.wafd ? 'wafd' : 'ops', waitlistRow: x.row, hx: x.notes ? 'Notes: ' + x.notes : '' });
+        closeModal(); viewAdmit();
+      });
+    };
+    $('#wl_q').oninput = draw; draw();
+  });
+}
+
+/* ----------------------------------------------------------------- images */
+function thumbHtml(im) { return `<div class="thumb" data-img="${im.id}"><img alt="" data-src="${im.id}"><span>${esc(im.caption || im.kind || '')}${im.date ? ' · ' + esc(String(im.date).split('/').slice(0, 2).join('/')) : ''}</span></div>`; }
+async function loadImg(id) {
+  if (S.imgCache[id]) return S.imgCache[id];
+  const r = await api('image', { id }); S.imgCache[id] = r.data; return r.data;
+}
+function bindThumbs(root) {
+  (root || document).querySelectorAll('img[data-src]').forEach(async img => { try { img.src = await loadImg(img.dataset.src); } catch (e) {} });
+  (root || document).querySelectorAll('[data-img]').forEach(el => el.onclick = async () => {
+    const src = await loadImg(el.dataset.img);
+    const lb = document.createElement('div'); lb.className = 'lightbox'; lb.innerHTML = `<img src="${src}"><div class="cap">${esc(el.querySelector('span') ? el.querySelector('span').textContent : '')} · اضغط للإغلاق</div>`;
+    lb.onclick = () => lb.remove(); document.body.appendChild(lb);
+  });
+}
+function compress(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image(); im.onload = () => { const m = 1600, sc = Math.min(1, m / Math.max(im.width, im.height)); const cv = document.createElement('canvas'); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL('image/jpeg', 0.82)); }; im.onerror = rej; im.src = fr.result; };
+    fr.onerror = rej; fr.readAsDataURL(file);
+  });
+}
+function uploadFlow(file, p, done, kind) {
+  if (!file) return;
+  modal(`<h2>${ICON.cam} إضافة صورة</h2><div id="up_prev" style="margin-top:10px;border-radius:14px;overflow:hidden;background:#0f172a;text-align:center"><div class="spin"></div></div>
+    <div class="lab">نوع الصورة</div><div class="chk" id="up_k">${['CT', 'MRI', 'X-ray', 'Endoscopy', 'Laryngoscopy', 'Clinical photo', 'Intra-op', 'Biopsy result', 'Other'].map(x => `<button type="button" class="chip" data-k="${x}">${x}</button>`).join('')}</div>
+    ${field('وصف (اختياري)', 'up_cap', { ltr: true, ph: 'e.g. CT sinus coronal' })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="up_save">رفع الصورة</button></div>`, async () => {
+    let data = null, k = kind || '';
+    document.querySelectorAll('#up_k [data-k]').forEach(b => { if (b.dataset.k === k) b.classList.add('on'); b.onclick = () => { k = b.dataset.k; document.querySelectorAll('#up_k [data-k]').forEach(x => x.classList.toggle('on', x === b)); }; });
+    try { data = await compress(file); $('#up_prev').innerHTML = `<img src="${data}" style="max-width:100%;max-height:300px">`; } catch (e) { $('#up_prev').innerHTML = '<div class="empty" style="color:#fff">ما قدرت أقرأ الصورة</div>'; }
+    $('#up_save').onclick = async e => {
+      if (!data) return;
+      const r = await run(e.currentTarget, () => api('uploadImage', { patient: p.id || p.key, patientName: p.cells ? p.cells[0] : (p.c ? p.c[0] : ''), data, caption: [k, val('up_cap')].filter(Boolean).join(': '), kind: k }));
+      S.imgCache[r.id] = data; closeModal(); toast('انرفعت الصورة');
+      if (S.ward && p.cells) await loadWard(true);
+      done && done(r);
+    };
+  });
+}
+
+/* ---------------------------------------------------------------- meeting */
+function meetingOrder() {
+  const gr = grouped(S.ward.patients);
+  const out = [];
+  [['new', 'دخول جديد'], ['done', 'عمليات انعملت'], ['dept', 'حالات القسم'], ['ops', 'عمليات مجدولة'], ['trach', 'Tracheostomy']].forEach(([k, t]) => (gr[k] || []).forEach(p => out.push({ p, g: k, gt: t })));
+  return out;
+}
+async function viewMeeting() {
+  shell('meeting', '<div class="spin"></div>');
+  try { await loadWard(true); } catch (e) { shell('meeting', `<div class="empty">${esc(e.message)}</div>`); return; }
+  S.meetIdx = Math.min(S.meetIdx, Math.max(0, meetingOrder().length - 1));
+  renderMeeting();
+}
+function renderMeeting() {
+  const list = meetingOrder();
+  if (!list.length) { shell('meeting', '<div class="empty">ما في مرضى</div>'); return; }
+  const i = S.meetIdx, cur = list[i], p = cur.p, c = p.cells, day = dayOfStay(p), al = alertsOf(p);
+  const notes = notesOf(c[K.PROGRESS]);
+  const op = (p.meta.ops || []).slice(-1)[0];
+  const opLine = op ? `${op.date} Done: ${op.procedures.join(', ')} · Surgeon: ${op.surgeon}` : (p.opDone ? 'Operated ' + p.opDone + ': ' + lastLine(c[K.SURG]) : '');
+  const imgs = p.images;
+  let lastG = '';
+  const side = list.map((x, j) => { const head = x.g !== lastG ? `<div class="g">${x.gt}</div>` : ''; lastG = x.g; return head + `<button data-mi="${j}" class="${j === i ? 'on' : ''}"><span class="dot" style="background:${AV_COLORS[x.g]}"></span>${esc(x.p.cells[0])}</button>`; }).join('');
+  const html = `<div class="meet" id="meet">
+    <div class="bar"><a href="#ward" style="color:#fff;font-size:20px">✕</a><div class="grow"><div style="font-size:12px;opacity:.6">${esc(dayName(today()))} ${esc(S.ward.today)} · اجتماع الصبح</div><b style="font-size:16px">${esc(cur.gt)}</b></div><div style="font:600 14px Inter;opacity:.85">${i + 1} / ${list.length}</div></div>
+    <div class="prog">${list.map((x, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="body"><div class="list">${side}</div>
+    <div class="mcard" id="mcard">
+      <div class="row" style="align-items:flex-start"><div class="av" style="background:${AV_COLORS[cur.g]};width:50px;height:50px;font-size:20px">${esc(initial(c[0]))}</div>
+        <div class="grow"><div class="nm">${esc(c[0])}</div><div class="mut" style="font-size:13px">${esc([c[K.GENDER], c[K.AGE] ? c[K.AGE] + ' سنة' : '', c[K.WARD], c[K.DOA] ? 'دخل ' + c[K.DOA] : '', p.opDone ? 'Post-op day ' + daysBetween(pd(p.opDone), today()) : ''].filter(Boolean).join(' · '))}</div></div>
+        ${day ? `<div style="text-align:center;background:#f1f5f9;border-radius:14px;padding:8px 14px"><div style="font:700 24px Inter">${day}</div><div class="mut" style="font-size:11px">يوم إقامة</div></div>` : ''}</div>
+      <div class="dxl">${esc(c[K.DX])}</div>
+      ${opLine ? `<div class="opbox">${esc(opLine)}</div>` : ''}
+      <div class="mp">MAIN PLAN: ${esc(mainPlan(c[K.PLAN]))}</div>
+      ${planUpdates(c[K.PLAN]).slice(-2).map(x => `<div class="ltr mut" style="font-size:13px;margin-top:3px;padding-left:14px">${esc(x)}</div>`).join('')}
+      <div class="cols">
+        <div>
+          <div class="mut" style="font-size:11.5px;font-weight:700;margin-top:14px">${cur.g === 'new' ? 'HISTORY & EXAMINATION' : 'آخر ملاحظة'}</div>
+          <div class="note ltr" style="margin-top:4px">${esc(cur.g === 'new' && !notes.length ? c[K.HX] : (notes[0] || c[K.HX] || '—'))}</div>
+          ${notes[1] ? `<div class="note ltr old" style="margin-top:8px">${esc(notes[1].slice(0, 260))}${notes[1].length > 260 ? '…' : ''}</div>` : ''}
+          ${al.length ? `<div class="pills" style="margin-top:12px">${al.map(a => `<span class="pill ${a.c}" style="font-size:12.5px">${esc(a.t)}</span>`).join('')}</div>` : ''}
+          <div class="ltr" style="font-size:13px;margin-top:12px;line-height:1.7">${[['Labs', lastLine(c[K.LABS])], ['Imaging', lastLine(c[K.IMAGING])], ['Culture', lastLine(c[K.CULTURE])], ['Biopsy', c[K.BIOPSY]], ['Meds', String(c[K.MEDS]).replace(/\n/g, ' · ')]].filter(x => x[1]).map(x => `<b>${x[0]}:</b> ${esc(x[1])}`).join('<br>')}</div>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between;margin-top:14px"><span class="mut" style="font-size:11.5px;font-weight:700">الصور (${imgs.length})</span><label class="btn sm b-soft" style="height:32px">＋ إضافة صورة<input type="file" accept="image/*" capture="environment" id="m_img" hidden></label></div>
+          ${imgs.length ? `<div class="bigimg" data-img="${imgs[0].id}" style="margin-top:8px"><img data-src="${imgs[0].id}" alt=""><span class="pill" style="position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.6);color:#fff">${esc(imgs[0].caption || '')}</span></div>
+            <div class="thumbs" style="margin-top:8px">${imgs.slice(1).map(thumbHtml).join('')}</div>` : `<div class="empty" style="border:1.5px dashed #cbd5e1;border-radius:14px;margin-top:8px">ما في صور. أضف CT أو Endoscopy من الزر.</div>`}
+        </div>
+      </div>
+      <div class="row wrap" style="margin-top:18px;gap:8px"><button class="btn sm b-ghost" id="m_dec">✎ قرار الاجتماع</button><button class="btn sm b-ghost" id="m_task">☑ مهمة لمقيم</button><button class="btn sm b-ghost" id="m_note">ملاحظة</button><a class="btn sm b-ghost" href="#p/${p.id}">فتح الملف</a></div>
+    </div></div>
+    <div class="nav"><button class="btn b-soft" id="m_prev" style="flex:1;background:rgba(255,255,255,.12);color:#fff" ${i === 0 ? 'disabled' : ''}>→ السابق</button><button class="btn b-pri" id="m_next" style="flex:2">${i === list.length - 1 ? 'خلص الاجتماع ✓' : 'التالي ←'}</button></div>
+  </div>`;
+  shell('meeting', '', { after: html });
+  const go = j => { if (j < 0 || j >= list.length) { if (j >= list.length) { toast('خلص الاجتماع. بعد 9:30 الحالات بتنتقل لحالها.'); location.hash = '#ward'; } return; } S.meetIdx = j; renderMeeting(); };
+  $('#m_prev').onclick = () => go(i - 1); $('#m_next').onclick = () => go(i + 1);
+  document.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => go(+b.dataset.mi));
+  $('#m_dec').onclick = () => decisionSheet(p);
+  $('#m_task').onclick = () => taskSheet(p);
+  $('#m_note').onclick = () => noteSheet(p);
+  $('#m_img').onchange = e => uploadFlow(e.target.files[0], p, () => renderMeeting());
+  bindThumbs($('#meet'));
+  document.onkeydown = e => { if (!$('#meet') || S.modal || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; if (e.key === 'ArrowLeft') go(i + 1); if (e.key === 'ArrowRight') go(i - 1); if (e.key === 'Escape') location.hash = '#ward'; };
+  let sx = null; const mc = $('#mcard');
+  mc.ontouchstart = e => { sx = e.touches[0].clientX; };
+  mc.ontouchend = e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 70) go(dx > 0 ? i + 1 : i - 1); sx = null; };
+}
+function decisionSheet(p) {
+  modal(`<h2>قرار الاجتماع</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[0])} · بينضاف لخطة المريض بتاريخ اليوم</div>
+    ${field('القرار', 'dc_t', { type: 'textarea', ltr: true, req: true, rows: 3, ph: 'e.g. For FESS next week; repeat CT' })}
+    <label class="row" style="margin-top:10px;font-size:13px"><input type="checkbox" id="dc_main"> هذا القرار بيصير الـ MAIN PLAN</label>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="dc_s">حفظ</button></div>`, () => {
+    $('#dc_s').onclick = async e => {
+      if (!needAll([['dc_t', 'اكتب القرار']])) return;
+      await run(e.currentTarget, () => api('plan', $('#dc_main').checked ? { id: p.id, main: val('dc_t'), update: 'Meeting: ' + val('dc_t') } : { id: p.id, update: 'Meeting: ' + val('dc_t') }));
+      closeModal(); toast('انحفظ القرار'); await loadWard(true); renderMeeting();
+    };
+  });
+}
+
+/* --------------------------------------------------------------- operations */
+async function viewOps() {
+  shell('ops', '<div class="spin"></div>');
+  try { await loadWard(); if (!S.wl) S.wl = await api('waitlist').catch(() => []); } catch (e) { shell('ops', `<div class="empty">${esc(e.message)}</div>`); return; }
+  const t = today(), tab = S.opsTab;
+  const pts = S.ward.patients.filter(p => p.section === 'ops' || p.section === 'wafd' || p.opDone);
+  const yest = new Date(t.getTime() - 86400000), tom = new Date(t.getTime() + 86400000);
+  const same = (a, b) => a && b && a.toDateString() === b.toDateString();
+  let list = [], wl = [];
+  if (tab === 'done') list = pts.filter(p => p.opDone);
+  if (tab === 'today') list = pts.filter(p => !p.opDone && (same(scheduledOpDate(p), t) || (scheduledOpDate(p) && scheduledOpDate(p) < t)));
+  if (tab === 'tomorrow') { list = pts.filter(p => !p.opDone && same(scheduledOpDate(p), tom)); }
+  if (tab === 'later') list = pts.filter(p => !p.opDone && (!scheduledOpDate(p) || scheduledOpDate(p) > tom));
+  const target = tab === 'tomorrow' ? tom : tab === 'today' ? t : null;
+  if (target) wl = S.wl.filter(w => w.status === 'scheduled' && same(pd(w.date), target) && !S.ward.patients.some(p => norm(p.cells[0]) === norm(w.name)));
+  if (tab === 'later') wl = S.wl.filter(w => w.status === 'scheduled' && pd(w.date) > tom && !S.ward.patients.some(p => norm(p.cells[0]) === norm(w.name))).sort((a, b) => pd(a.date) - pd(b.date));
+  const missing = pts.filter(p => alertsOf(p).some(a => a.k === 'op'));
+  const html = `<div class="top"><div class="grow"><div class="k">مربوطة مع شيت قائمة الانتظار</div><h1>العمليات</h1></div></div>
+    <div class="pad">
+    ${missing.length ? `<div class="banner red"><b>⛔ ${missing.length} عملية ما انسجلت</b><div style="font-size:12.5px">${missing.map(p => esc(p.cells[0])).join('، ')}. انعملت؟ سجلها أو سجل إنها تأجلت.</div></div>` : ''}
+    <div class="seg" style="margin-top:10px">${[['done', 'انعملت'], ['today', 'اليوم'], ['tomorrow', 'بكرة'], ['later', 'بعدين']].map(([k, tt]) => `<button data-ot="${k}" class="${tab === k ? 'on' : ''}">${tt}</button>`).join('')}</div>
+    <div class="grid2" style="margin-top:12px">${list.map(p => opCard(p)).join('') || (wl.length ? '' : '<div class="empty">لا يوجد</div>')}</div>
+    ${wl.length ? `<div class="secH"><b><span class="dot" style="background:var(--wafd)"></span>من قائمة الانتظار (لسا ما دخلوا)</b><span class="cnt">${wl.length}</span></div>
+      <div class="grid2">${wl.map(w => `<div class="card pc"><div class="row"><div class="av" style="background:${w.wafd ? '#db2777' : '#7c3aed'}">${esc(initial(w.name))}</div><div class="grow"><b>${esc(w.name)}</b> <span class="mut">${esc(w.age)}</span><span class="dx">${esc(w.dx)} → ${esc(w.surgery)}</span>
+        <div class="pills"><span class="pill p-vio">${esc(w.date)}</span>${w.wafd ? '<span class="pill p-pnk">وفد</span>' : ''}<span class="pill p-gry">${esc(w.by)}</span></div></div>
+        <button class="btn sm b-soft" data-adm="${w.row}">دخول</button></div></div>`).join('')}</div>` : ''}
+    </div>`;
+  shell('ops', html);
+  document.querySelectorAll('[data-ot]').forEach(b => b.onclick = () => { S.opsTab = b.dataset.ot; viewOps(); });
+  document.querySelectorAll('[data-opdone]').forEach(b => b.onclick = e => { e.stopPropagation(); opSheet(P(b.dataset.opdone)); });
+  document.querySelectorAll('[data-opno]').forEach(b => b.onclick = e => { e.stopPropagation(); cancelOpSheet(P(b.dataset.opno)); });
+  document.querySelectorAll('[data-adm]').forEach(b => b.onclick = () => {
+    const x = S.wl.find(w => String(w.row) === b.dataset.adm);
+    ADM.step = 1; ADM.d = { name: x.name.trim(), age: x.age && x.age !== '0' ? x.age : '', nid: x.nid && x.nid !== '0' ? x.nid : '', mobile: x.mobile, dx: x.dx, plan: x.surgery, opName: x.surgery, opDate: x.date, section: x.wafd ? 'wafd' : 'ops', waitlistRow: x.row, hx: x.notes ? 'Notes: ' + x.notes : '' };
+    location.hash = '#admit';
+  });
+  bindCards();
+}
+function opCard(p) {
+  const c = p.cells, al = alertsOf(p);
+  const op = (p.meta.ops || []).slice(-1)[0];
+  return `<div class="card pc" data-p="${p.id}"><div class="row" style="align-items:flex-start"><div class="av" style="background:${AV_COLORS[p.section] || '#7c3aed'}">${esc(initial(c[0]))}</div>
+    <div class="grow"><div class="row" style="justify-content:space-between"><span class="pname">${esc(c[0])}</span><span class="pill ${p.section === 'wafd' ? 'p-pnk' : 'p-vio'}">${p.section === 'wafd' ? 'وفد' : SECTION_NAMES[p.section]}</span></div>
+    <span class="dx">${esc(c[K.DX])}</span><div class="ltr mut" style="font-size:12px">${esc(op ? op.procedures.join(', ') : mainPlan(c[K.PLAN]))}</div>
+    <div class="pills">${p.opDone ? `<span class="pill p-grn">✓ انعملت ${esc(p.opDone)}</span>` : ''}${al.filter(a => a.k === 'op').map(a => `<span class="pill ${a.c}">${esc(a.t)}</span>`).join('')}</div>
+    ${!p.opDone ? `<div class="two" style="margin-top:10px"><button class="btn sm b-grn" data-opdone="${p.id}">✓ انعملت</button><button class="btn sm b-ghost" data-opno="${p.id}">تأجلت / ألغيت</button></div>` : ''}</div></div></div>`;
+}
+
+/* ----------------------------------------------------------------- biopsy */
+async function viewBiopsy() {
+  shell('biopsy', '<div class="spin"></div>');
+  try { S.bx = await api('biopsies'); } catch (e) { shell('biopsy', `<div class="empty">${esc(e.message)}</div>`); return; }
+  renderBiopsy();
+}
+function renderBiopsy() {
+  const tab = S.bxTab, q = norm(S.bxq);
+  const pend = S.bx.filter(b => !/result/i.test(b.status)), res = S.bx.filter(b => /result/i.test(b.status));
+  let list = (tab === 'pending' ? pend : res).filter(b => !q || norm(Object.values(b).join(' ')).includes(q));
+  list = list.slice().sort((a, b) => (pd(tab === 'pending' ? a.sent : b.rdate) || 0) - (pd(tab === 'pending' ? b.sent : a.rdate) || 0));
+  const t = today();
+  const html = `<div class="top"><div class="grow"><div class="k">شيت PENDING BIOPSY</div><h1>Biopsy</h1></div><button class="btn sm b-ghost" id="bx_add">＋ Biopsy</button></div>
+    <div class="pad"><div class="seg"><button data-bt="pending" class="${tab === 'pending' ? 'on' : ''}">Pending Biopsy (${pend.length})</button><button data-bt="results" class="${tab === 'results' ? 'on' : ''}">Biopsy Results (${res.length})</button></div>
+    <div class="search" style="margin-top:10px">${ICON.search}<input class="inp" id="bx_q" placeholder="ابحث بالاسم، التشخيص، العينة، النتيجة" value="${esc(S.bxq)}"></div>
+    <div style="margin-top:10px" class="grid2">${list.map(b => {
+      const sd = pd(b.sent), wait = sd ? daysBetween(sd, t) : null;
+      return `<div class="card pc" data-bx="${b.row}"><div class="row" style="justify-content:space-between"><span class="pname">${esc(b.name)}</span><span class="mut" style="font-size:11.5px">${esc(b.age)}</span></div>
+      <span class="dx">${esc(b.dx)}</span><div class="ltr mut" style="font-size:12px">${esc(b.proc)} · ${esc(b.specimen)}</div>
+      <div class="pills">${tab === 'pending' ? `<span class="pill ${wait > 21 ? 'p-red' : 'p-amb'}">انبعتت ${esc(b.sent)}${wait != null ? ' · ' + wait + ' يوم' : ''}</span>` : `<span class="pill p-grn">النتيجة ${esc(b.rdate)}</span>`}${b.image ? '<span class="pill p-gry">📷 صورة</span>' : ''}</div>
+      ${tab === 'results' ? `<div class="ltr" style="font-size:13px;margin-top:6px;font-weight:600">${esc(b.result)}</div>` : ''}</div>`;
+    }).join('') || '<div class="empty">لا يوجد</div>'}</div></div>`;
+  shell('biopsy', html);
+  document.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { S.bxTab = b.dataset.bt; renderBiopsy(); });
+  $('#bx_q').oninput = e => { S.bxq = e.target.value; const pos = e.target.selectionStart; renderBiopsy(); const n = $('#bx_q'); n.focus(); n.setSelectionRange(pos, pos); };
+  $('#bx_add').onclick = biopsyAddSheet;
+  document.querySelectorAll('[data-bx]').forEach(el => el.onclick = () => biopsySheet(S.bx.find(b => String(b.row) === el.dataset.bx)));
+}
+function biopsySheet(b) {
+  const done = /result/i.test(b.status);
+  modal(`<h2>${esc(b.name)}</h2><div class="dx" style="text-align:left">${esc(b.dx)}</div>
+    <div class="card blk"><table class="fieldtbl">${[['Procedure', b.proc], ['Specimen', b.specimen], ['Sent', b.sent], ['ID', b.nid], ['Mobile', b.mobile], ['Notes', b.notes]].filter(x => x[1]).map(x => `<tr><td>${x[0]}</td><td class="v">${esc(x[1])}</td></tr>`).join('')}</table></div>
+    ${done ? `<div class="banner grn"><b>النتيجة (${esc(b.rdate)}):</b><div class="ltr" style="margin-top:4px">${esc(b.result)}</div></div>` : ''}
+    ${b.image ? `<div class="thumbs" style="margin-top:10px">${thumbHtml({ id: b.image, caption: 'Biopsy result' })}</div>` : ''}
+    <div class="lab" style="margin-top:16px">${done ? 'تعديل النتيجة' : 'تسجيل النتيجة'}</div>
+    ${field('النتيجة (Histopathology)', 'br_t', { type: 'textarea', ltr: true, rows: 3, value: done ? b.result : '', ph: 'e.g. Squamous cell carcinoma, moderately differentiated' })}
+    <div class="two">${field('تاريخ النتيجة', 'br_d', { type: 'date', value: dmyToIso(b.rdate || todayStr()) })}<div><div class="lab">صورة النتيجة</div><label class="btn b-ghost" style="width:100%">${ICON.cam} صورة<input type="file" accept="image/*" capture="environment" id="br_img" hidden></label></div></div>
+    <div id="br_prev" class="mut" style="font-size:12px;margin-top:6px"></div>
+    <div class="foot"><button class="btn b-grn" style="width:100%" id="br_s">حفظ النتيجة ونقلها لـ Biopsy Results</button></div>`, () => {
+    bindThumbs($('#ov'));
+    let img = null;
+    $('#br_img').onchange = async e => { const f = e.target.files[0]; if (!f) return; img = await compress(f); $('#br_prev').innerHTML = `<img src="${img}" style="max-height:120px;border-radius:10px">`; };
+    $('#br_s').onclick = async e => {
+      if (!val('br_t') && !img) { $('#br_t_e').textContent = 'اكتب النتيجة أو ارفق صورتها'; $('#br_t_e').classList.remove('hide'); return; }
+      await run(e.currentTarget, async () => {
+        let imageId = '';
+        if (img) { const r = await api('uploadImage', { patient: b.id || ('bx' + b.row), patientName: b.name, data: img, caption: 'Biopsy result', kind: 'Biopsy result' }); imageId = r.id; S.imgCache[r.id] = img; }
+        await api('biopsyResult', { row: b.row, name: b.name, result: val('br_t'), date: isoToDmy(val('br_d')), imageId });
+      });
+      closeModal(); toast('انحفظت النتيجة'); S.bxTab = 'results'; S.db = null; viewBiopsy();
+    };
+  });
+}
+function biopsyAddSheet() {
+  modal(`<h2>إضافة Biopsy</h2><div class="mut" style="font-size:12.5px">لحالة مش مسجلة من البرنامج (مثلاً من العيادة الخارجية)</div>
+    ${field('الاسم', 'ba_n', { req: true })}<div class="two">${field('العمر', 'ba_a')}${field('الهوية', 'ba_id')}</div>
+    ${field('التشخيص', 'ba_dx', { ltr: true })}${field('الإجراء', 'ba_p', { ltr: true })}${field('العينة', 'ba_s', { ltr: true, req: true })}
+    ${field('تاريخ الإرسال', 'ba_d', { type: 'date', req: true, value: dmyToIso(todayStr()) })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="ba_save">حفظ</button></div>`, () => {
+    $('#ba_save').onclick = async e => {
+      if (!needAll([['ba_n', 'الاسم'], ['ba_s', 'العينة'], ['ba_d', 'التاريخ']])) return;
+      await run(e.currentTarget, () => api('biopsyAdd', { name: val('ba_n'), age: val('ba_a'), nid: val('ba_id'), dx: val('ba_dx'), proc: val('ba_p'), specimen: val('ba_s'), sent: isoToDmy(val('ba_d')) }));
+      closeModal(); toast('انضافت'); viewBiopsy();
+    };
+  });
+}
+
+/* --------------------------------------------------------------- database */
+async function viewDb() {
+  shell('db', '<div class="spin"></div>');
+  try { if (!S.db) S.db = await api('database'); } catch (e) { shell('db', `<div class="empty">${esc(e.message)}</div>`); return; }
+  renderDb();
+}
+function dbDate(r) { return pd(r.c[DB.DISDATE]) || pd(r.c[DB.DOA]) || null; }
+function dbDx(r) { return r.c[DB.DX] || r.c[DB.HX - 0] && '' || ''; }
+function renderDb() {
+  const Q = S.dbq, rows = S.db.rows;
+  const lists = {}; (S.db.lists || []).forEach(l => (lists[l.list] = lists[l.list] || []).push(l));
+  const years = [...new Set(rows.map(r => { const d = dbDate(r); return d ? d.getFullYear() : null; }).filter(Boolean))].sort((a, b) => b - a);
+  const cats = categories();
+  const q = norm(Q.q), words = q.split(' ').filter(Boolean);
+  let list = rows.filter(r => {
+    if (Q.list && !(lists[Q.list] || []).some(l => l.patient === r.key)) return false;
+    if (Q.outcome && !String(r.c[DB.OUTCOME]).startsWith(Q.outcome)) return false;
+    if (Q.cat && r.c[DB.CATEGORY] !== Q.cat) return false;
+    if (Q.year) { const d = dbDate(r); if (!d || String(d.getFullYear()) !== Q.year) return false; }
+    if (Q.bx === 'yes' && !(r.c[DB.BXDONE] === 'Yes' || r.c[DB.BIOPSY] || r.c[DB.RESULT])) return false;
+    if (Q.bx === 'surg' && !r.c[DB.SURG]) return false;
+    if (words.length) { const hay = norm(r.c.join(' ')); if (!words.every(w => hay.includes(w))) return false; }
+    return true;
+  });
+  const dxKey = r => norm(r.c[DB.DX] || r.c[DB.HX].slice(0, 60));
+  if (Q.sort === 'date-desc') list.sort((a, b) => (dbDate(b) || 0) - (dbDate(a) || 0) || b.row - a.row);
+  if (Q.sort === 'date-asc') list.sort((a, b) => (dbDate(a) || 0) - (dbDate(b) || 0) || a.row - b.row);
+  if (Q.sort === 'dx') list.sort((a, b) => dxKey(a).localeCompare(dxKey(b)));
+  if (Q.sort === 'cat') list.sort((a, b) => String(a.c[DB.CATEGORY] || 'zzz').localeCompare(String(b.c[DB.CATEGORY] || 'zzz')));
+  if (Q.sort === 'name') list.sort((a, b) => norm(a.c[0]).localeCompare(norm(b.c[0]), 'ar'));
+  const per = 50, pages = Math.max(1, Math.ceil(list.length / per)); Q.page = Math.min(Q.page, pages - 1);
+  const shown = list.slice(Q.page * per, Q.page * per + per);
+  const selN = Object.keys(Q.sel).length;
+  const html = `<div class="top"><div class="grow"><div class="k">ENT DATABASE · ${rows.length} حالة</div><h1>الأرشيف والأبحاث</h1></div></div>
+    <div class="pad">
+    <div class="search">${ICON.search}<input class="inp" id="db_q" placeholder="ابحث بأي إشي: اسم، تشخيص، عملية، نتيجة… (كلمات متعددة)" value="${esc(Q.q)}"></div>
+    <div class="toolbar" style="margin-top:8px">
+      <select class="inp" id="db_sort">${[['date-desc', 'الأحدث أول'], ['date-asc', 'الأقدم أول'], ['dx', 'حسب التشخيص'], ['cat', 'حسب التصنيف'], ['name', 'حسب الاسم']].map(([k, t]) => `<option value="${k}" ${Q.sort === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select class="inp" id="db_year"><option value="">كل السنين</option>${years.map(y => `<option ${Q.year === String(y) ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      <select class="inp" id="db_out"><option value="">كل الـ Outcomes</option>${OUTCOMES.map(o => `<option value="${o.v}" ${Q.outcome === o.v ? 'selected' : ''}>${o.v}</option>`).join('')}</select>
+      <select class="inp" id="db_cat"><option value="">كل التصنيفات</option>${cats.map(c => `<option ${Q.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <select class="inp" id="db_bx"><option value="">الكل</option><option value="yes" ${Q.bx === 'yes' ? 'selected' : ''}>فيها Biopsy</option><option value="surg" ${Q.bx === 'surg' ? 'selected' : ''}>فيها عملية</option></select>
+      <select class="inp" id="db_list"><option value="">كل الحالات</option>${Object.keys(lists).map(l => `<option ${Q.list === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    </div>
+    <div class="row wrap" style="margin:10px 0;gap:8px"><b>${list.length} نتيجة</b><span class="grow"></span>
+      ${selN ? `<button class="btn sm b-pri" id="db_tolist">＋ ${selN} لقائمة بحث</button><button class="btn sm b-ghost" id="db_clr">إلغاء التحديد</button>` : '<span class="mut" style="font-size:12px">حدد حالات لتجمعها بقائمة بحث</span>'}
+      <button class="btn sm b-ghost" id="db_csv">⬇ Excel</button>${Q.list && S.me.role === 'admin' ? `<button class="btn sm b-ghost" id="db_dellist" style="color:#b91c1c">حذف القائمة</button>` : ''}</div>
+    <div class="card" style="overflow:hidden">${shown.map(r => `<div class="dbrow" data-r="${r.row}"><input type="checkbox" data-sel="${r.key}" ${Q.sel[r.key] ? 'checked' : ''}>
+      <div class="grow"><div class="row" style="justify-content:space-between"><b>${esc(r.c[0] || '—')}</b><span class="mut" style="font-size:11.5px">${esc(r.c[DB.DOA] || '')}${r.c[DB.DISDATE] ? ' → ' + esc(r.c[DB.DISDATE]) : ''}</span></div>
+      <span class="dx" style="text-align:left">${esc(r.c[DB.DX] || r.c[DB.HX].slice(0, 90))}</span>
+      <div class="pills">${r.c[DB.CATEGORY] ? `<span class="pill p-blu">${esc(r.c[DB.CATEGORY])}</span>` : ''}${r.c[DB.OUTCOME] ? `<span class="pill ${/Death/.test(r.c[DB.OUTCOME]) ? 'p-red' : 'p-grn'}">${esc(r.c[DB.OUTCOME])}</span>` : ''}${r.c[DB.SURG] ? '<span class="pill p-vio">عملية</span>' : ''}${r.c[DB.BIOPSY] || r.c[DB.BXDONE] === 'Yes' ? '<span class="pill p-amb">Biopsy</span>' : ''}${r.c[DB.AGE] ? `<span class="pill p-gry">${esc(r.c[DB.AGE])}</span>` : ''}${r.images.length ? `<span class="pill p-gry">📷 ${r.images.length}</span>` : ''}</div></div></div>`).join('') || '<div class="empty">ما في نتائج</div>'}</div>
+    ${pages > 1 ? `<div class="row" style="justify-content:center;margin:14px 0;gap:8px"><button class="btn sm b-ghost" id="db_pp" ${Q.page === 0 ? 'disabled' : ''}>→</button><span>${Q.page + 1} / ${pages}</span><button class="btn sm b-ghost" id="db_np" ${Q.page >= pages - 1 ? 'disabled' : ''}>←</button></div>` : ''}
+    </div>`;
+  shell('db', html);
+  const set = (k, v) => { Q[k] = v; Q.page = 0; renderDb(); };
+  $('#db_q').oninput = e => { clearTimeout(S._dbt); const v = e.target.value; S._dbt = setTimeout(() => { Q.q = v; Q.page = 0; renderDb(); const n = $('#db_q'); n.focus(); n.setSelectionRange(v.length, v.length); }, 250); };
+  $('#db_sort').onchange = e => set('sort', e.target.value); $('#db_year').onchange = e => set('year', e.target.value);
+  $('#db_out').onchange = e => set('outcome', e.target.value); $('#db_cat').onchange = e => set('cat', e.target.value);
+  $('#db_bx').onchange = e => set('bx', e.target.value); $('#db_list').onchange = e => set('list', e.target.value);
+  if ($('#db_pp')) { $('#db_pp').onclick = () => { Q.page--; renderDb(); window.scrollTo(0, 0); }; $('#db_np').onclick = () => { Q.page++; renderDb(); window.scrollTo(0, 0); }; }
+  document.querySelectorAll('[data-sel]').forEach(cb => { cb.onclick = e => e.stopPropagation(); cb.onchange = () => { if (cb.checked) Q.sel[cb.dataset.sel] = 1; else delete Q.sel[cb.dataset.sel]; renderDb(); }; });
+  document.querySelectorAll('[data-r]').forEach(el => el.onclick = () => dbSheet(S.db.rows.find(r => String(r.row) === el.dataset.r)));
+  if ($('#db_tolist')) $('#db_tolist').onclick = () => listSheet(Object.keys(Q.sel));
+  if ($('#db_clr')) $('#db_clr').onclick = () => { Q.sel = {}; renderDb(); };
+  if ($('#db_dellist')) $('#db_dellist').onclick = async e => { if (!confirmInline(e.currentTarget)) return; await run(e.currentTarget, () => api('listRemove', { list: Q.list })); S.db = await api('database'); Q.list = ''; renderDb(); };
+  $('#db_csv').onclick = () => exportCsv(list, Q.list || 'ENT-database');
+}
+function confirmInline(btn) { if (btn.dataset.sure) return true; btn.dataset.sure = 1; btn.textContent = 'متأكد؟ اضغط كمان مرة'; return false; }
+function dbSheet(r) {
+  const c = r.c;
+  modal(`<h2>${esc(c[0])}</h2><div class="dx" style="text-align:left">${esc(c[DB.DX])}</div>
+    <div class="mut" style="font-size:12px">صف ${r.row} بالـ ENT DATABASE</div>
+    <div class="two">${field('التصنيف', 'dbc', { value: c[DB.CATEGORY], list: 'cats' })}${field('Outcome', 'dbo', { value: c[DB.OUTCOME], list: 'outs' })}</div>
+    <datalist id="cats">${categories().map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="outs">${OUTCOMES.map(o => `<option value="${o.v}">`).join('')}</datalist>
+    <button class="btn sm b-pri" style="margin-top:8px" id="dbsave">حفظ التصنيف</button>
+    <div class="thumbs" style="margin-top:12px">${r.images.map(thumbHtml).join('')}<label class="thumb add">＋<input type="file" accept="image/*" id="dbimg" hidden></label></div>
+    <div class="card blk"><table class="fieldtbl">${DB_LABELS.map((l, i) => c[i] && i !== DB.APPID ? `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>` : '').join('')}</table></div>`, () => {
+    bindThumbs($('#ov'));
+    $('#dbsave').onclick = async e => {
+      const res = await run(e.currentTarget, () => api('dbEdit', { row: r.row, name: c[0], fields: { category: val('dbc'), outcome: val('dbo') } }));
+      c[DB.CATEGORY] = val('dbc'); c[DB.OUTCOME] = val('dbo'); if (res.key && r.key !== res.key) { r.key = res.key; c[DB.APPID] = res.key; }
+      toast('انحفظ'); closeModal(); renderDb();
+    };
+    $('#dbimg').onchange = async e => {
+      let key = r.key;
+      if (/^db\d+$/.test(key)) { const res = await api('dbEdit', { row: r.row, name: c[0], fields: {} }); key = r.key = res.key; }
+      uploadFlow(e.target.files[0], { key, c }, rr => { r.images.push({ id: rr.id, caption: '', date: todayStr() }); dbSheet(r); });
+    };
+  });
+}
+function listSheet(keys) {
+  const existing = [...new Set((S.db.lists || []).map(l => l.list))];
+  modal(`<h2>قائمة بحث</h2><div class="mut" style="font-size:12.5px">${keys.length} حالة. اختار قائمة موجودة أو اكتب اسم جديد.</div>
+    ${field('اسم القائمة', 'ls_n', { req: true, list: 'lsl', ph: 'مثلاً: Peritonsillar abscess 2026' })}<datalist id="lsl">${existing.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    ${field('ملاحظة (اختياري)', 'ls_note')}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="ls_s">إضافة</button></div>`, () => {
+    $('#ls_s').onclick = async e => {
+      if (!needAll([['ls_n', 'اكتب اسم القائمة']])) return;
+      const items = keys.map(k => { const r = S.db.rows.find(x => x.key === k); return { key: k, name: r ? r.c[0] : '' }; });
+      await run(e.currentTarget, async () => {
+        for (const it of items) if (/^db\d+$/.test(it.key)) { const r = S.db.rows.find(x => x.key === it.key); const res = await api('dbEdit', { row: r.row, name: r.c[0], fields: {} }); it.key = res.key; }
+        await api('listAdd', { list: val('ls_n'), note: val('ls_note'), items });
+      });
+      S.db = await api('database'); S.dbq.sel = {}; S.dbq.list = val('ls_n'); closeModal(); toast('انضافوا للقائمة'); renderDb();
+    };
+  });
+}
+function exportCsv(list, name) {
+  const head = DB_LABELS.filter((x, i) => i !== DB.APPID);
+  const lines = [head].concat(list.map(r => r.c.filter((x, i) => i !== DB.APPID)));
+  const csv = '﻿' + lines.map(l => l.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = name.replace(/[\\/:*?"<>|]/g, '-') + '-' + todayStr().replace(/\//g, '-') + '.csv'; a.click();
+}
+
+/* ------------------------------------------------------------------ tasks */
+async function viewTasks() {
+  shell('tasks', '<div class="spin"></div>');
+  await loadWard(true);
+  const ts = S.ward.tasks || [];
+  const mine = ts.filter(t => !t.assignee || norm(t.assignee).includes(norm(S.me.name).replace(/^د\.?\s*/, '')) || norm(S.me.name).includes(norm(t.assignee).replace(/^د\.?\s*/, '')));
+  const html = `<div class="top"><div class="grow"><h1>المهام المفتوحة</h1></div><button class="btn sm b-ghost" id="tk_new">＋ مهمة</button></div><div class="pad">
+    ${[['مهامي', mine], ['كل المهام', ts]].map(([t, l]) => `<div class="secH"><b>${t}</b><span class="cnt">${l.length}</span></div>
+    <div class="card" style="overflow:hidden">${l.map(x => `<div class="dbrow"><div class="grow"><b>${esc(x.text)}</b><div class="mut" style="font-size:12px">${x.name ? `<a href="#p/${x.patient}">${esc(x.name)}</a> · ` : ''}${esc(x.assignee || 'أي حدا')} · من ${esc(x.by)} · ${esc(x.created)}</div></div><button class="btn sm b-soft" data-done="${x.id}">✓ تم</button></div>`).join('') || '<div class="empty">ما في</div>'}</div>`).join('')}</div>`;
+  shell('tasks', html);
+  bindTasks(null);
+  $('#tk_new').onclick = () => taskSheet(null);
+}
+
+/* ------------------------------------------------------------------ more */
+function viewMore() {
+  shell('more', `<div class="top"><h1>المزيد</h1></div><div class="pad">
+    ${[['#db', ICON.db, 'الأرشيف والأبحاث', 'بحث، ترتيب، تصنيف، قوائم دراسات، تنزيل Excel'], ['#tasks', ICON.task, 'المهام', 'مهام الاجتماع للمقيمين'], ['#admit', ICON.pts, 'دخول جديد', ''],
+      ...(S.me.role === 'admin' ? [['#admin', ICON.admin, 'الإدارة', 'أكواد الدخول وسجل التعديلات']] : []), ['#logout', ICON.admin, 'تسجيل خروج', S.me.name]]
+      .map(([h, i, t, s]) => `<a class="card pc row" href="${h}" style="color:var(--ink)"><span style="color:var(--pri)">${i}</span><div class="grow"><b>${t}</b><div class="mut" style="font-size:12px">${esc(s)}</div></div><span class="mut">‹</span></a>`).join('')}</div>`);
+}
+
+/* ------------------------------------------------------------------ admin */
+async function viewAdmin() {
+  if (!S.me || S.me.role !== 'admin') { location.hash = '#ward'; return; }
+  shell('admin', '<div class="spin"></div>');
+  let users, log;
+  try { [users, log] = await Promise.all([api('users'), api('log')]); } catch (e) { shell('admin', `<div class="empty">${esc(e.message)}</div>`); return; }
+  const roleT = { admin: 'مسؤول', specialist: 'أخصائي', resident: 'مقيم' };
+  const html = `<div class="top"><div class="grow"><h1>الإدارة</h1><div class="k">بس أعضاء القسم اللي إلهم كود بيقدروا يدخلوا</div></div><button class="btn sm b-pri" id="u_new">＋ عضو جديد</button></div>
+    <div class="pad"><div class="secH"><b>الأعضاء</b><span class="cnt">${users.filter(u => u.active).length} فعّال</span></div>
+    <div class="card" style="overflow:hidden">${users.map(u => `<div class="dbrow" style="cursor:default"><div class="av" style="background:${u.active ? '#2563eb' : '#94a3b8'};width:36px;height:36px;font-size:14px">${esc(initial(u.name))}</div>
+      <div class="grow"><b>${esc(u.name)}</b> <span class="pill ${u.role === 'admin' ? 'p-red' : u.role === 'specialist' ? 'p-vio' : 'p-blu'}">${roleT[u.role] || u.role}</span>${u.active ? '' : ' <span class="pill p-gry">موقوف</span>'}
+      <div class="mut" style="font-size:11.5px">آخر دخول: ${esc(u.lastSeen || '—')}</div></div>
+      <button class="btn sm b-soft" data-reset="${u.id}">كود جديد</button>${u.id !== S.me.id ? `<button class="btn sm b-ghost" data-act="${u.id}" data-on="${u.active ? 0 : 1}">${u.active ? 'إيقاف' : 'تفعيل'}</button>` : ''}</div>`).join('')}</div>
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn sm b-ghost" id="u_roll">تشغيل نقل الحالات الآن</button><span class="mut" style="font-size:12px">بيصير لحاله كل يوم اجتماع بعد 9:30</span></div>
+    <div class="secH"><b>سجل التعديلات</b><span class="cnt">آخر ${log.length}</span></div>
+    <div class="card" style="overflow:hidden">${log.map(l => `<div class="dbrow" style="cursor:default;font-size:12.5px"><div class="grow"><b>${esc(l.user)}</b> · ${esc(l.action)} ${l.patient ? '· ' + esc(l.patient) : ''}<div class="mut ltr" style="font-size:11.5px">${esc(l.details)}</div></div><span class="mut" style="font-size:11px;white-space:nowrap">${esc(l.time)}</span></div>`).join('')}</div></div>`;
+  shell('admin', html);
+  $('#u_new').onclick = () => modal(`<h2>عضو جديد</h2>${field('الاسم', 'un', { req: true, ph: 'د. ...' })}${field('الصفة', 'ur', { type: 'select', options: [['resident', 'مقيم'], ['specialist', 'أخصائي'], ['admin', 'مسؤول']], value: 'resident' })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="us">إنشاء كود</button></div>`, () => {
+    $('#us').onclick = async e => { if (!needAll([['un', 'اكتب الاسم']])) return; const r = await run(e.currentTarget, () => api('userAdd', { name: val('un'), role: val('ur') })); showCode(val('un'), r.code); };
+  });
+  document.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => { if (!confirmInline(b)) return; const u = users.find(x => x.id === b.dataset.reset); const r = await run(b, () => api('userReset', { id: u.id })); showCode(u.name, r.code); });
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { await run(b, () => api('userActive', { id: b.dataset.act, active: b.dataset.on === '1' })); viewAdmin(); });
+  $('#u_roll').onclick = async e => { const r = await run(e.currentTarget, () => api('rollover')); toast(r.moved.length ? 'انتقل: ' + r.moved.length : 'ما في حالات للنقل'); S.ward = null; };
+}
+function showCode(name, code) {
+  modal(`<h2>كود ${esc(name)}</h2><div class="mut" style="font-size:12.5px">ابعتله الكود. ما بيظهر مرة تانية (بتقدر تعمل كود جديد بأي وقت).</div>
+    <div class="code-show">${esc(code)}</div>
+    <div class="two"><button class="btn b-ghost" id="cp">نسخ</button><a class="btn b-grn" target="_blank" href="https://wa.me/?text=${encodeURIComponent('برنامج قسم الأنف والأذن والحنجرة\n' + (window.ENT_URL || (location.origin + location.pathname)) + '\nكود الدخول تبعك: ' + code + '\n(شخصي، ما تشاركه)')}">واتساب</a></div>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="okc">تمام</button></div>`, () => {
+    $('#cp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(code); toast('انسخ'); };
+    $('#okc').onclick = () => { closeModal(); viewAdmin(); };
+  });
+}
+
+/* ------------------------------------------------------------------ router */
+function route() {
+  document.onkeydown = null;
+  if (!S.token) return viewLogin();
+  const h = location.hash.replace(/^#/, '') || 'ward';
+  const [v, a, b] = h.split('/');
+  closeModal();
+  if (v === 'ward') return viewWard();
+  if (v === 'p') return viewPatient(a, b);
+  if (v === 'admit') return viewAdmit();
+  if (v === 'meeting') return viewMeeting();
+  if (v === 'ops') return viewOps();
+  if (v === 'biopsy') return viewBiopsy();
+  if (v === 'db') return viewDb();
+  if (v === 'tasks') return viewTasks();
+  if (v === 'admin') return viewAdmin();
+  if (v === 'more') return viewMore();
+  if (v === 'logout') return logout();
+  viewWard();
+}
+window.addEventListener('hashchange', route);
+// keep the ward fresh (sheet edits by others show up)
+setInterval(async () => {
+  if (!S.token || document.hidden || S.modal) return;
+  const h = location.hash || '#ward';
+  if (!/^#(ward)?$/.test(h)) return;
+  try { await loadWard(true); if (/^#(ward)?$/.test(location.hash || '#ward') && !S.modal && !(document.activeElement && document.activeElement.id === 'wq')) renderWard(); } catch (e) {}
+}, 60000);
+if (!GAS && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+route();
+})();
+</script></body></html>
