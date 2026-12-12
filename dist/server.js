@@ -488,19 +488,39 @@ function appendLine_(cell, line) {
 function operation_(d, u) {
   var f = findRow_(d.id);
   var m = metaGet_(d.id);
+  var todayT = parseDate_(today_()), doaT = parseDate_(f.cells[C.DOA - 1]);
   if (d.cancelled) {
     req_(d.reason, 'سبب عدم إجراء العملية');
-    var cl = longDate_(d.date || today_()) + '  Operation not done: ' + d.reason.trim() + '.';
+    var cd = d.date || today_(), cdT = parseDate_(cd);
+    if (cdT && cdT > todayT) throw new Error('تاريخ العملية اللي ما انعملت ما بصير يكون بالمستقبل. إذا تأجلت، حط الموعد الجديد بخانة "الموعد الجديد"');
+    var nd = d.newDate ? String(d.newDate).trim() : '', ndT = parseDate_(nd);
+    if (nd && !ndT) throw new Error('الموعد الجديد مش مفهوم');
+    if (ndT && ndT < (cdT || todayT)) throw new Error('الموعد الجديد لازم يكون بعد تاريخ التأجيل');
+    var cl = longDate_(cd) + '  Operation not done: ' + d.reason.trim() + '.' + (nd ? ' Rescheduled to ' + shortDate_(nd) + '.' : '');
     setProgressRich_(f.sh.getRange(f.row, C.PROGRESS), cl, f.sh.getRange(f.row, C.PROGRESS).getDisplayValue());
-    appendPlan_(f.sh.getRange(f.row, C.PLAN), shortDate_(d.date || today_()) + ': Operation not done (' + d.reason.trim() + ').');
-    m.opCancelled = { date: d.date || today_(), reason: d.reason, by: u.name };
+    var pcell = f.sh.getRange(f.row, C.PLAN);
+    if (nd) {
+      // move the date in MAIN PLAN to the new date, keep the dated updates
+      var plines = pcell.getDisplayValue().split('\n'), mainL = plines.filter(function (l) { return /^MAIN PLAN:/i.test(l); })[0];
+      if (mainL) {
+        var newMain = /\d{1,2}\/\d{1,2}(\/\d{4})?/.test(mainL) ? mainL.replace(/\d{1,2}\/\d{1,2}(\/\d{4})?/, shortDate_(nd)) : mainL + ' ' + shortDate_(nd);
+        setPlanRich_(pcell, newMain, plines.filter(function (l) { return l && !/^MAIN PLAN:/i.test(l); }));
+      }
+      m.opPlanned = { date: longDate_(nd), name: (m.opPlanned && m.opPlanned.name) || '' };
+    }
+    appendPlan_(pcell, shortDate_(cd) + ': ' + (nd ? 'Postponed (' + d.reason.trim() + '); rescheduled to ' + shortDate_(nd) + '.' : 'Operation not done (' + d.reason.trim() + ').'));
+    m.opCancelled = { date: cd, reason: d.reason, newDate: nd, by: u.name };
     metaSet_(d.id, m);
-    log_(u, 'operation cancelled', f.name, d.reason);
+    log_(u, 'operation cancelled', f.name, d.reason + (nd ? ' -> ' + nd : ''));
     return true;
   }
   var procs = (d.procedures || []).map(function (x) { return String(x).trim(); }).filter(String);
   if (!procs.length) throw new Error('اختار العمليات اللي انعملت');
   req_(d.date, 'تاريخ العملية'); req_(d.surgeon, 'الجراح');
+  var odT = parseDate_(d.date);
+  if (!odT) throw new Error('تاريخ العملية مش مفهوم');
+  if (odT > todayT) throw new Error('تاريخ العملية ما بصير يكون بالمستقبل');
+  if (doaT && odT < doaT) throw new Error('تاريخ العملية (' + shortDate_(d.date) + ') قبل تاريخ الدخول (' + shortDate_(f.cells[C.DOA - 1]) + '). تأكد من التاريخ');
   if (d.biopsy !== true && d.biopsy !== false) throw new Error('جاوب على سؤال الـ Biopsy');
   if (d.biopsy) req_(d.specimen, 'نوع العينة');
   var list = procs.join(', ');

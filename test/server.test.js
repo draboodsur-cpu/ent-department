@@ -68,8 +68,8 @@ t('discharge refuses future date', () => assert(/المستقبل/.test(fail('di
 t('referred needs destination', () => assert(/لوين/.test(fail('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Referred', biopsy: false }))));
 
 // operation
-t('operation needs biopsy answer', () => assert(/Biopsy/.test(fail('operation', { id: a2.id, date: '12/12/2026', surgeon: 'Dr. X', procedures: ['Adenotonsillectomy'] }))));
 g.__setNow(new Date('2026-12-12T12:00:00Z'));
+t('operation needs biopsy answer', () => assert(/Biopsy/.test(fail('operation', { id: a2.id, date: '12/12/2026', surgeon: 'Dr. X', procedures: ['Adenotonsillectomy'] }))));
 call('operation', { id: a2.id, date: '12/12/2026', surgeon: 'د. فاطمة', assistant: 'د. محمد', procedures: ['Adenoidectomy', 'Tonsillectomy'], biopsy: true, specimen: 'Tonsils' });
 t('operation writes O, K, biopsy list', () => {
   const r = IN().find(r => r[0] === 'سلمى عادل');
@@ -145,4 +145,20 @@ call('userActive', { id: uid, active: false });
 t('disabled user token stops working', () => { assert.equal(g.call('ward', {}, L2.token).error, 'auth'); assert.equal(g.call('login', { code: nu.code }).ok, false); });
 t('audit log written', () => assert(call('log').length > 10));
 t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equal(w.find(x => x.name === 'هبة نمر سالم').date, '11/12/2026'); });
+
+// postpone with a new date (Saturday 12/12)
+{
+  const rana = call('ward').patients.find(p => p.cells[0] === 'رنا يوسف عابد');
+  t('cancel with future date rejected', () => assert.match(g.call('operation', { id: rana.id, cancelled: true, reason: 'TIME', date: '13/12/2026' }, T).error, /بالمستقبل/));
+  call('operation', { id: rana.id, cancelled: true, reason: 'TIME', date: '12/12/2026', newDate: '15/12/2026' });
+  const r2 = call('ward').patients.find(p => p.id === rana.id);
+  t('postpone moves MAIN PLAN date + dated update', () => {
+    const plan = r2.cells[11];
+    assert.match(plan.split('\n')[0], /^MAIN PLAN: FESS 15\/12/);
+    assert.match(plan, /12\/12: Postponed \(TIME\); rescheduled to 15\/12\./);
+    assert.equal(r2.meta.opPlanned.date, '15/12/2026');
+  });
+  t('op date before admission rejected', () => assert.match(g.call('operation', { id: rana.id, procedures: ['Bilateral FESS'], date: '11/11/2026', surgeon: 'Dr. X', biopsy: false }, T).error, /قبل تاريخ الدخول/));
+  t('op date in future rejected', () => assert.match(g.call('operation', { id: rana.id, procedures: ['Bilateral FESS'], date: '20/12/2026', surgeon: 'Dr. X', biopsy: false }, T).error, /بالمستقبل/));
+}
 console.log(`\n${n} tests passed`);

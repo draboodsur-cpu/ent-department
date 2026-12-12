@@ -651,9 +651,10 @@ function opSheet(p) {
 }
 function cancelOpSheet(p) {
   modal(`<h2>العملية ما انعملت</h2>${field('السبب', 'c_reason', { req: true, ltr: true, ph: 'e.g. Postponed: high INR / URTI / no OR time' })}
-    ${field('التاريخ', 'c_date', { type: 'date', value: dmyToIso(todayStr()) })}
+    <div class="two">${field('كان المفروض تنعمل بتاريخ', 'c_date', { type: 'date', value: dmyToIso(todayStr()) })}${field('الموعد الجديد (إذا تأجلت)', 'c_new', { type: 'date' })}</div>
+    <div class="mut" style="font-size:12px">إذا تأجلت لبكرة أو ليوم تاني، حط الموعد الجديد وبيتعدل الـ MAIN PLAN لحاله.</div>
     <div class="foot"><button class="btn b-pri" style="width:100%" id="c_save">حفظ</button></div>`, () => {
-    $('#c_save').onclick = async e => { if (!needAll([['c_reason', 'اكتب السبب']])) return; await run(e.currentTarget, () => api('operation', { id: p.id, cancelled: true, reason: val('c_reason'), date: isoToDmy(val('c_date')) })); afterSave('انحفظ', p.id); };
+    $('#c_save').onclick = async e => { if (!needAll([['c_reason', 'اكتب السبب']])) return; await run(e.currentTarget, () => api('operation', { id: p.id, cancelled: true, reason: val('c_reason'), date: isoToDmy(val('c_date')), newDate: val('c_new') ? isoToDmy(val('c_new')) : '' })); afterSave('انحفظ', p.id); };
   });
 }
 
