@@ -842,7 +842,7 @@ function renderMeeting() {
           <div class="note ltr" style="margin-top:4px">${esc(cur.g === 'new' && !notes.length ? c[K.HX] : (notes[0] || c[K.HX] || '—'))}</div>
           ${notes[1] ? `<div class="note ltr old" style="margin-top:8px">${esc(notes[1].slice(0, 260))}${notes[1].length > 260 ? '…' : ''}</div>` : ''}
           ${al.length ? `<div class="pills" style="margin-top:12px">${al.map(a => `<span class="pill ${a.c}" style="font-size:12.5px">${esc(a.t)}</span>`).join('')}</div>` : ''}
-          <div class="ltr" style="font-size:13px;margin-top:12px;line-height:1.7">${[['Labs', lastLine(c[K.LABS])], ['Imaging', lastLine(c[K.IMAGING])], ['Culture', lastLine(c[K.CULTURE])], ['Biopsy', c[K.BIOPSY]], ['Meds', String(c[K.MEDS]).replace(/\n/g, ' · ')]].filter(x => x[1]).map(x => `<b>${x[0]}:</b> ${esc(x[1])}`).join('<br>')}</div>
+          <div class="ltr" style="font-size:13px;margin-top:12px;line-height:1.7">${[['Labs', lastLine(c[K.LABS])], ['Imaging', lastLine(c[K.IMAGING])], ['Culture', lastLine(c[K.CULTURE])], ['Biopsy', c[K.BIOPSY]], ['Meds', String(c[K.MEDS]).split('\n').map(s => s.replace(/^\s*-\s*/, '').trim()).filter(Boolean).join(' · ')]].filter(x => x[1]).map(x => `<b>${x[0]}:</b> ${esc(x[1])}`).join('<br>')}</div>
         </div>
         <div>
           <div class="row" style="justify-content:space-between;margin-top:14px"><span class="mut" style="font-size:11.5px;font-weight:700">الصور (${imgs.length})</span><label class="btn sm b-soft" style="height:32px">＋ إضافة صورة<input type="file" accept="image/*" capture="environment" id="m_img" hidden></label></div>
