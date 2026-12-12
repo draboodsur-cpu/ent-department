@@ -706,26 +706,29 @@ function discharge_(d, u) {
   fitValidation_(db, target, out);
   try {
     db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+    // keep the progress formatting
+    try { db.getRange(target, D.PROGRESS).setRichTextValue(f.sh.getRange(f.row, C.PROGRESS).getRichTextValue()); } catch (e) {}
+    try { db.getRange(target, D.PLAN).setRichTextValue(f.sh.getRange(f.row, C.PLAN).getRichTextValue()); } catch (e) {}
+    db.getRange(target, 1, 1, DB_COLS).setWrap(true).setVerticalAlignment('top').setBackground('#ffffff');
+    // verify the archive row before removing the patient from INPATIENT (Sheets may report a failed write only here)
+    SpreadsheetApp.flush();
+    var bad = verifyDbRow_(db, target, out);
+    if (bad.length) {
+      db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+      SpreadsheetApp.flush();
+      bad = verifyDbRow_(db, target, out);
+      if (bad.length) throw new Error('الأرشيف ما انكتب كامل (' + bad.join(', ') + ')');
+    }
   } catch (e) {
-    // never leave a half-written archive row behind
-    try { db.getRange(target, 1, 1, DB_COLS).clearContent(); } catch (e2) {}
-    throw new Error('ما قدرت أكتب بالأرشيف: ' + e.message + ' (المريض لسا بالقسم)');
+    // never leave a half-written archive row behind: clear it only if it is still this patient's new row
+    try {
+      var nm = String(db.getRange(target, D.NAME).getDisplayValue()).trim();
+      if (!nm || nm === String(out[D.NAME - 1]).trim()) db.getRange(target, 1, 1, DB_COLS).clearContent();
+    } catch (e2) {}
+    throw new Error('ما قدرت أكتب بالأرشيف، المريض لسا بالقسم وما ضاع إشي. جرب كمان مرة، وإذا تكرر ابعت صورة. (' + friendlyError_(String(e && e.message || e)).slice(0, 120) + ')');
   }
-  // keep the progress formatting
-  try { db.getRange(target, D.PROGRESS).setRichTextValue(f.sh.getRange(f.row, C.PROGRESS).getRichTextValue()); } catch (e) {}
-  try { db.getRange(target, D.PLAN).setRichTextValue(f.sh.getRange(f.row, C.PLAN).getRichTextValue()); } catch (e) {}
-  db.getRange(target, 1, 1, DB_COLS).setWrap(true).setVerticalAlignment('top').setBackground('#ffffff');
   // full copy of what was archived, so nothing can be lost even if the DB row is later changed by hand
   backup_(d.id, v[C.NAME - 1], target, out);
-  // verify the archive row before removing the patient from INPATIENT
-  SpreadsheetApp.flush();
-  var bad = verifyDbRow_(db, target, out);
-  if (bad.length) {
-    db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
-    SpreadsheetApp.flush();
-    bad = verifyDbRow_(db, target, out);
-    if (bad.length) throw new Error('الأرشيف ما انكتب كامل (' + bad.join(', ') + '). المريض لسا بالقسم، جرب كمان مرة.');
-  }
   // remove from INPATIENT, put the placeholder back if the section is now empty
   var section = f.section;
   f.sh.deleteRow(f.row);
@@ -753,8 +756,8 @@ function fitValidation_(db, row, out, col0) {
     var r = rules[i], val = String(out[i] == null ? '' : out[i]).trim();
     if (!r || !val) continue;
     var type = r.getCriteriaType(), args = r.getCriteriaValues(), colN = col0 + i;
-    if (type !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) { db.getRange(row, colN).clearDataValidations(); continue; }
-    var list = (args[0] || []).map(String);
+    if (String(type) !== 'VALUE_IN_LIST' && type !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) { db.getRange(row, colN).clearDataValidations(); continue; }
+    var list = []; try { var a0 = args[0]; for (var q = 0; a0 && q < a0.length; q++) list.push(String(a0[q])); } catch (e) {}
     var hit = list.filter(function (x) { return x.trim().toLowerCase() === val.toLowerCase(); })[0];
     if (!hit && colN === D.GENDER) hit = list.filter(function (x) { return x.charAt(0).toLowerCase() === val.charAt(0).toLowerCase() || (/ذكر/.test(val) && /^m/i.test(x)) || (/أنث|انث/.test(val) && /^f/i.test(x)); })[0];
     if (!hit && colN === D.WARD) {
@@ -792,7 +795,9 @@ function archiveIntegrity_() {
   if (!bsh || bsh.getLastRow() < 2) return [];
   var db = sheet_(CFG.DB), last = db.getLastRow();
   var ids = db.getRange(1, D.APPID, last, 1).getDisplayValues().map(function (r) { return r[0]; });
-  var rows = bsh.getRange(2, 1, bsh.getLastRow() - 1, 5).getValues(), fixed = [];
+  var all = bsh.getRange(2, 1, bsh.getLastRow() - 1, 5).getValues(), fixed = [], latest = {};
+  all.forEach(function (b) { latest[String(b[1])] = b; });   // only the newest backup of each patient counts
+  var rows = Object.keys(latest).map(function (k) { return latest[k]; });
   rows.forEach(function (b) {
     var out; try { out = JSON.parse(b[4]); } catch (e) { return; }
     var r = ids.indexOf(String(b[1])) + 1;
