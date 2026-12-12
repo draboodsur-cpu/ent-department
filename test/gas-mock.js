@@ -11,7 +11,7 @@ function fmtDate(d, tz, pat) {
 }
 
 class Sheet {
-  constructor(name, rows, cols) { this.name = name; this.data = rows || []; this.cols = cols || 26; this.rich = {}; this.hidden = false; }
+  constructor(name, rows, cols) { this.name = name; this.data = rows || []; this.cols = cols || 26; this.rich = {}; this.hidden = false; this.colRules = {}; this.noRule = {}; }
   _ensure(r, c) { while (this.data.length < r) this.data.push([]); if (c > this.cols) this.cols = c; }
   getName() { return this.name; }
   getLastRow() { for (let i = this.data.length - 1; i >= 0; i--) if ((this.data[i] || []).some(v => v !== '' && v != null)) return i + 1; return 0; }
@@ -47,7 +47,16 @@ class Range {
   getDisplayValues() { return this._get(false); }
   getValue() { return this._get(true)[0][0]; }
   getDisplayValue() { return this._get(false)[0][0]; }
+  _rule(r, c) { const l = this.sh.colRules[c]; return l && r > 1 && !this.sh.noRule[r + ',' + c] ? l : null; }
+  getDataValidations() {
+    const out = [];
+    for (let i = 0; i < this.nr; i++) { const row = []; for (let j = 0; j < this.nc; j++) { const l = this._rule(this.r + i, this.c + j); row.push(l ? { getCriteriaType: () => 'VALUE_IN_LIST', getCriteriaValues: () => [l, true] } : null); } out.push(row); }
+    return out;
+  }
+  clearDataValidations() { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) this.sh.noRule[(this.r + i) + ',' + (this.c + j)] = 1; return this; }
+  clearContent() { for (let i = 0; i < this.nr; i++) { const t = this.sh.data[this.r - 1 + i]; if (t) for (let j = 0; j < this.nc; j++) t[this.c - 1 + j] = ''; } return this; }
   setValues(v) {
+    v.forEach((row, i) => row.forEach((x, j) => { const l = this._rule(this.r + i, this.c + j); if (l && x !== '' && l.indexOf(String(x)) < 0) throw new Error('The data you entered in cell violates the data validation rules set on this cell.'); }));
     this.sh._ensure(this.r + v.length - 1, this.c + v[0].length - 1);
     v.forEach((row, i) => { const t = this.sh.data[this.r - 1 + i]; row.forEach((x, j) => { t[this.c - 1 + j] = x; delete this.sh.rich[(this.r + i) + ',' + (this.c + j)]; }); });
     return this;
@@ -94,7 +103,7 @@ function makeContext(fixture, opts = {}) {
           insertSheet: n => (b.sheets[n] = new Sheet(n, [], 10)),
         };
       },
-      newRichTextValue: richBuilder, newTextStyle: textStyle, BorderStyle: { SOLID: 'solid' }, flush() {}
+      newRichTextValue: richBuilder, DataValidationCriteria: { VALUE_IN_LIST: 'VALUE_IN_LIST' }, newTextStyle: textStyle, BorderStyle: { SOLID: 'solid' }, flush() {}
     },
     Utilities: {
       formatDate: (d, tz, p) => fmtDate(d, tz, p),

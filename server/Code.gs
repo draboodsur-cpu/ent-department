@@ -625,7 +625,14 @@ function discharge_(d, u) {
   out[D.CATEGORY - 1] = d.category || m.category || '';
   out[D.APPID - 1] = d.id;
   out[D.BXDONE - 1] = (m.ops || []).some(function (o) { return o.biopsy; }) || d.biopsy === true ? 'Yes' : 'No';
-  db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+  fitValidation_(db, target, out);
+  try {
+    db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+  } catch (e) {
+    // never leave a half-written archive row behind
+    try { db.getRange(target, 1, 1, DB_COLS).clearContent(); } catch (e2) {}
+    throw new Error('ما قدرت أكتب بالأرشيف: ' + e.message + ' (المريض لسا بالقسم)');
+  }
   // keep the progress formatting
   try { db.getRange(target, D.PROGRESS).setRichTextValue(f.sh.getRange(f.row, C.PROGRESS).getRichTextValue()); } catch (e) {}
   try { db.getRange(target, D.PLAN).setRichTextValue(f.sh.getRange(f.row, C.PLAN).getRichTextValue()); } catch (e) {}
@@ -651,6 +658,32 @@ function discharge_(d, u) {
   return { dbRow: target, previous: previousAdmissions_(v[C.NAME - 1], v[C.ID - 1], target) };
 }
 
+
+/* Make the archive row fit the DB tab's dropdown rules (e.g. GENDER MALE/FEMALE, WARD list).
+   A value matching a list item in another case/wording is changed to the list item; a value that
+   fits no item keeps its text and only that cell's dropdown rule is removed, so nothing is lost. */
+var WARD_ALIASES_ = [
+  [/ميدان|field/i, 'FIELD HOSP'], [/متوسط|intermed/i, 'ICU INTERMEDIATE'], [/عناية|icu|مركز/i, 'ICU CENTRAL'],
+  [/msf|أطباء بلا حدود/i, 'MSF'], [/باطن.*(أ|a)\b|medical a/i, 'MEDICAL A'], [/باطن.*(ب|b)\b|medical b/i, 'MEDICAL B'],
+  [/نسا|female surg|fsw/i, 'FSW'], [/رجال|male surg|msw|جراحة/i, 'MSW']
+];
+function fitValidation_(db, row, out) {
+  var rules;
+  try { rules = db.getRange(row, 1, 1, out.length).getDataValidations()[0]; } catch (e) { return; }
+  for (var i = 0; i < out.length; i++) {
+    var r = rules[i], val = String(out[i] == null ? '' : out[i]).trim();
+    if (!r || !val) continue;
+    var type = r.getCriteriaType(), args = r.getCriteriaValues();
+    if (type !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) { db.getRange(row, i + 1).clearDataValidations(); continue; }
+    var list = (args[0] || []).map(String);
+    var hit = list.filter(function (x) { return x.trim().toLowerCase() === val.toLowerCase(); })[0];
+    if (!hit && i === D.GENDER - 1) hit = list.filter(function (x) { return x.charAt(0).toLowerCase() === val.charAt(0).toLowerCase() || (/ذكر/.test(val) && /^m/i.test(x)) || (/أنث|انث/.test(val) && /^f/i.test(x)); })[0];
+    if (!hit && i === D.WARD - 1) {
+      for (var k = 0; k < WARD_ALIASES_.length && !hit; k++) if (WARD_ALIASES_[k][0].test(val) && list.indexOf(WARD_ALIASES_[k][1]) >= 0) hit = WARD_ALIASES_[k][1];
+    }
+    if (hit) out[i] = hit; else db.getRange(row, i + 1).clearDataValidations();
+  }
+}
 
 /* --------------------------------------------- archive safety: backup + integrity check */
 function backupSheet_() {

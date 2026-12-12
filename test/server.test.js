@@ -103,6 +103,8 @@ t('rollover after meeting: new admissions (<today) -> dept; operated stay in the
 
 // discharge with past date -> DB
 const dbLen = g.__books[SID].sheets['ENT DATABASE'].getLastRow();
+const DBsh = g.__books[SID].sheets['ENT DATABASE'];
+DBsh.colRules = { 5: ['MALE', 'FEMALE'], 6: ['MSW', 'FSW', 'FIELD HOSP', 'MEDICAL A', 'MEDICAL B', 'ICU CENTRAL', 'ICU INTERMEDIATE', 'MSF'] };
 const D1 = call('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Improved', biopsy: false, category: 'Epistaxis' });
 t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
   const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db[D1.dbRow - 1];
@@ -114,6 +116,9 @@ t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
 const prev = call('discharge', { id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9 | ICD-9 471.9]' });
 t('final diagnosis replaces admission dx in archive, admission dx kept in notes', () => { const r = g.__books[SID].sheets['ENT DATABASE'].data[prev.dbRow - 1]; assert.match(r[13], /^Chronic rhinosinusitis with nasal polyps \(Bilateral\) \[ICD-10 J33.9/); assert.match(r[25], /Admission diagnosis: Nasal polyps/); });
 t('discharge returns previous admissions', () => assert(prev.previous.length >= 1));
+t('archive fits DB dropdowns (gender MALE, ward MSW)', () => {
+  const r = DBsh.data[D1.dbRow - 1]; assert.equal(r[4], 'MALE'); assert.equal(r[5], 'MSW'); assert.equal(r[0], 'طارق سمير'); assert(r[22]);
+});
 t('ops case discharge allowed after op', () => assert(call('discharge', { id: a2.id, date: '12/12/2026', outcome: 'Improved', disTo: 'Home' })));
 
 // biopsy result
