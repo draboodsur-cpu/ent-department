@@ -5,7 +5,7 @@ const R = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const code = R('server/Code.gs');
 const server = `var ENT = (function () {\n${code}\nreturn { setup: setup, doGet: doGet, doPost: doPost, rpc: rpc, rollover: rollover };\n})();\n`;
 const css = R('web/app.css').replace(/@font-face\{[^}]*\}\n?/g, '');
-const js = R('web/app.js');
+const js = R('web/i18n.js') + "\n" + R('web/app.js');
 const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

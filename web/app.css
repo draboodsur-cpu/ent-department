@@ -204,3 +204,18 @@ textarea.inp{min-height:96px;resize:vertical;line-height:1.5}
 .login input{text-align:center;font:700 22px Inter;letter-spacing:4px;direction:ltr;text-transform:uppercase}
 .code-show{font:700 30px Inter;letter-spacing:4px;direction:ltr;background:#f1f5f9;border-radius:14px;padding:14px;margin:10px 0;user-select:all}
 @media print{.tabbar,.side,.fab,.actbar{display:none!important}}
+/* English (LTR) layout fixes */
+.en .dx{text-align:left}
+.en .fab{left:auto;right:18px}
+@media (min-width:1000px){.en .fab{left:auto;right:28px}}
+.en .search .inp{padding-right:12px;padding-left:38px}
+.en .search svg{right:auto;left:12px}
+.en .meet .list button{text-align:left}
+.en .thumb span{right:auto;left:6px}
+.langsw{display:flex;gap:6px;justify-content:center;margin-top:12px}
+.langsw button{font-size:12.5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.langsw button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+html.en body{direction:ltr}
+#offbar{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:70;padding:5px 14px;border-radius:0 0 12px 12px;font-size:12.5px;font-weight:600;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#offbar.off{background:#b45309}
+#offbar.pend{background:#1d4ed8}

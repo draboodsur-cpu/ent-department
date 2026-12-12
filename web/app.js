@@ -109,15 +109,69 @@ function post(body) {
   if (!url || /PASTE_/.test(url)) return Promise.reject(new Error('عنوان الخادم مش مضبوط بـ config.js'));
   return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
 }
+/* ---------------------------------------------- offline: cached reads + queued writes */
+const CACHE_READ = { ward: 1, biopsies: 1, database: 1 };
+const QUEUE_OK = { note: 1, plan: 1, taskAdd: 1, taskDone: 1 };
+function isNetErr(e) { return (typeof navigator !== 'undefined' && navigator.onLine === false) || /network|connection|HTTP 0|failed to fetch|load failed|timed? ?out|ما في اتصال/i.test(String(e && e.message || e)); }
+function queueGet() { try { return JSON.parse(store.getItem('ent_queue') || '[]'); } catch (e) { return []; } }
+function queueSet(q) { store.setItem('ent_queue', JSON.stringify(q)); offBar(); }
+function dmyToday() { const d = new Date(); return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
+let OFFLINE = false;
+function offBar() {
+  const n = queueGet().length;
+  let b = document.getElementById('offbar');
+  if (!OFFLINE && !n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'offbar'; document.body.appendChild(b); }
+  b.className = OFFLINE ? 'off' : 'pend';
+  b.textContent = (OFFLINE ? 'أوفلاين' : 'بانتظار الإرسال') + (n ? ' · ' + (OFFLINE ? 'بانتظار الإرسال' + ' (' + n + ')' : '(' + n + ')') : '');
+  b.title = 'ما في نت. البيانات المعروضة من آخر تحديث، والملاحظات بتنحفظ وبتنبعت لما يرجع النت.';
+}
+function setOffline(v) { if (OFFLINE !== v) { OFFLINE = v; offBar(); } }
+let FLUSHING = false;
+async function flushQueue() {
+  if (FLUSHING || !S.token) return;
+  let q = queueGet(); if (!q.length) return;
+  FLUSHING = true; let sent = 0;
+  try {
+    while (q.length) {
+      const it = q[0]; let j;
+      try { j = await post({ action: it.action, data: it.data, token: S.token }); } catch (e) { if (isNetErr(e)) { setOffline(true); break; } j = { ok: false, error: e.message }; }
+      setOffline(false);
+      if (j.error === 'auth') break;
+      if (!j.ok) toast((it.label || it.action) + ': ' + (j.error || 'خطأ'), true); else sent++;
+      q.shift(); queueSet(q);
+    }
+  } finally { FLUSHING = false; }
+  if (sent && !queueGet().length) { toast('انبعت كل اللي كان مستني'); if (/^#(ward)?$/.test(location.hash || '#ward') && !S.modal) { try { await loadWard(true); route(); } catch (e) {} } }
+}
 async function api(action, data) {
-  const j = await post({ action, data, token: S.token, code: data && data.code });
+  let j;
+  try { j = await post({ action, data, token: S.token, code: data && data.code }); }
+  catch (e) {
+    if (!isNetErr(e) || action === 'login') throw e;
+    setOffline(true);
+    if (CACHE_READ[action]) { const c = store.getItem('ent_c_' + action); if (c) return JSON.parse(c); }
+    if (QUEUE_OK[action]) {
+      const d = Object.assign({}, data || {}); if ((action === 'note' || action === 'plan') && !d.date) d.date = dmyToday();
+      const q = queueGet(); q.push({ action, data: d, at: Date.now(), label: d.patientName || '' }); queueSet(q);
+      toast('انحفظت على الجهاز وبتنبعت لما يرجع النت');
+      return { queued: true };
+    }
+    throw new Error('هاي الخطوة بدها نت عشان تنفحص مع الشيت. جرب لما يرجع النت.');
+  }
+  setOffline(false);
   if (!j.ok) {
     if (j.error === 'auth') { logout(true); throw new Error('انتهت الجلسة، ادخل الكود من جديد'); }
     throw new Error(j.error || 'خطأ');
   }
   if (j.me) { S.me = j.me; store.setItem('ent_me', JSON.stringify(j.me)); }
+  if (CACHE_READ[action] && !(data && Object.keys(data).length)) { try { store.setItem('ent_c_' + action, JSON.stringify(j.data)); } catch (e) {} }
+  if (queueGet().length) setTimeout(flushQueue, 0);
   return j.data;
 }
+window.addEventListener('online', () => { flushQueue(); });
+window.addEventListener('offline', () => setOffline(true));
+setInterval(() => { if (queueGet().length) flushQueue(); }, 20000);
 async function run(btn, fn) {
   const old = btn && btn.innerHTML;
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin" style="width:18px;height:18px;margin:0;border-width:2px"></span>'; }
@@ -207,6 +261,11 @@ function shell(active, inner, opts = {}) {
 }
 
 /* ---------------------------------------------------------------- login */
+function langSwitch() {
+  const l = window.ENT_I18N ? ENT_I18N.lang() : 'ar';
+  return `<div class="langsw" data-nt><button type="button" data-lang="ar" class="${l === 'ar' ? 'on' : ''}">عربي</button><button type="button" data-lang="en" class="${l === 'en' ? 'on' : ''}">English</button></div>`;
+}
+function bindLang() { document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => window.ENT_I18N && ENT_I18N.set(b.dataset.lang)); }
 function viewLogin(err) {
   $('#app').innerHTML = `<div class="login"><form class="box" id="lf">
     <div class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
@@ -215,7 +274,8 @@ function viewLogin(err) {
     <input class="inp" id="code" autocomplete="one-time-code" placeholder="XXXX-XXXX" maxlength="12" autofocus>
     ${err ? `<div class="errt" style="margin-top:8px">${esc(err)}</div>` : ''}
     <button class="btn b-pri" style="width:100%;margin-top:14px">دخول</button>
-    <div class="mut" style="font-size:11.5px;margin-top:14px">الكود بتاخده من مسؤول القسم. ما تشاركه مع حدا.</div></form></div>`;
+    <div class="mut" style="font-size:11.5px;margin-top:14px">الكود بتاخده من مسؤول القسم. ما تشاركه مع حدا.</div>${langSwitch()}</form></div>`;
+  bindLang();
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const b = e.target.querySelector('button');
@@ -722,7 +782,8 @@ function viewAdmit() {
     let req = [];
     if (st === 1) { req = [['a_name', 'الاسم إجباري'], ['a_age', 'العمر إجباري'], ['a_ward', 'لازم تختار وين المريض نايم'], ['a_doa', 'تاريخ الدخول'], ['a_by', 'مين أدخله']]; if (['ops', 'wafd'].includes(d.section)) req.push(['a_opdate', 'تاريخ العملية إجباري'], ['a_opname', 'اكتب العملية']); }
     if (st === 2) req = [['a_dx', 'التشخيص إجباري'], ['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
-    if (!needAll(req)) { const m = $('#a_miss'); m.textContent = 'ناقص: ' + req.filter(([id]) => !val(id)).map(r => r[1].replace(/ إجباري[ة]?|لازم |اكتب /g, '')).join('، '); m.classList.remove('hide'); return; }
+    if (!needAll(req)) { const m = $('#a_miss'); const T = x => window.ENT_I18N ? ENT_I18N.tr(x) : x; const en = window.ENT_I18N && ENT_I18N.lang() === 'en';
+      m.textContent = T('ناقص:') + ' ' + req.filter(([id]) => !val(id)).map(r => T(r[1].replace(/ إجباري[ة]?|لازم |اكتب /g, ''))).join(en ? ', ' : '، '); m.classList.remove('hide'); return; }
     if (st < 3) { ADM.step++; viewAdmit(); window.scrollTo(0, 0); return; }
     const r = await run(e.currentTarget, () => api('admit', Object.assign({}, d, { section: d.section || 'new' })));
     ADM.step = 1; ADM.d = {};
@@ -1130,7 +1191,9 @@ function viewMore() {
   shell('more', `<div class="top"><h1>المزيد</h1></div><div class="pad">
     ${[['#db', ICON.db, 'الأرشيف والأبحاث', 'بحث، ترتيب، تصنيف، قوائم دراسات، تنزيل Excel'], ['#tasks', ICON.task, 'المهام', 'مهام الاجتماع للمقيمين'], ['#admit', ICON.pts, 'دخول جديد', ''],
       ...(S.me.role === 'admin' ? [['#admin', ICON.admin, 'الإدارة', 'أكواد الدخول وسجل التعديلات']] : []), ['#logout', ICON.admin, 'تسجيل خروج', S.me.name]]
-      .map(([h, i, t, s]) => `<a class="card pc row" href="${h}" style="color:var(--ink)"><span style="color:var(--pri)">${i}</span><div class="grow"><b>${t}</b><div class="mut" style="font-size:12px">${esc(s)}</div></div><span class="mut">‹</span></a>`).join('')}</div>`);
+      .map(([h, i, t, s]) => `<a class="card pc row" href="${h}" style="color:var(--ink)"><span style="color:var(--pri)">${i}</span><div class="grow"><b>${t}</b><div class="mut" style="font-size:12px">${esc(s)}</div></div><span class="mut">${document.documentElement.dir === 'ltr' ? '›' : '‹'}</span></a>`).join('')}
+    <div class="card" style="padding:14px"><b>اللغة</b> <span class="mut" style="font-size:12px">· Language</span>${langSwitch()}</div></div>`);
+  bindLang();
 }
 
 /* ------------------------------------------------------------------ admin */
@@ -1197,5 +1260,6 @@ setInterval(async () => {
   try { await loadWard(true); if (/^#(ward)?$/.test(location.hash || '#ward') && !S.modal && !(document.activeElement && document.activeElement.id === 'wq')) renderWard(); } catch (e) {}
 }, 60000);
 if (!GAS && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+offBar(); flushQueue();
 route();
 })();
