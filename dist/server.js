@@ -49,7 +49,8 @@ var APP_TABS = {
   APP_IMAGES: ['id', 'patient', 'fileId', 'caption', 'date', 'by', 'kind'],
   APP_LISTS: ['list', 'patient', 'name', 'note', 'by', 'date'],
   APP_TASKS: ['id', 'patient', 'name', 'text', 'assignee', 'status', 'by', 'created', 'doneBy', 'doneAt'],
-  APP_META: ['patient', 'json', 'updated']
+  APP_META: ['patient', 'json', 'updated'],
+  APP_BACKUP: ['time', 'patient', 'name', 'dbRow', 'json']
 };
 
 /* ------------------------------------------------------------------ setup */
@@ -288,6 +289,8 @@ function restEmpty_(r) { for (var j = 1; j < 25; j++) if (String(r[j]).trim()) r
 function rowEmpty_(r) { for (var j = 0; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
 
 function ward_() {
+  // every ~30 min, make sure no archived discharge lost data (cheap flag in the script cache)
+  try { var cc = CacheService.getScriptCache(); if (!cc.get('integ')) { cc.put('integ', '1', 1800); archiveIntegrity_(); } } catch (e) {}
   var data = readInpatient_();
   var meta = metaAll_();
   var imgs = imagesAll_();
@@ -308,7 +311,8 @@ function ward_() {
 
 function admit_(d, u) {
   req_(d.name, 'الاسم'); req_(d.age, 'العمر'); req_(d.dx, 'التشخيص'); req_(d.meds, 'العلاج'); req_(d.ward, 'القسم / الغرفة');
-  req_(d.plan, 'الخطة');
+  req_(d.plan, 'الخطة'); req_(d.nid, 'رقم الهوية'); req_(d.mobile, 'رقم الجوال');
+  if (!dxCoded_(d.dx)) throw new Error('اختار التشخيص من القائمة المعتمدة (ICD-10)');
   var section = d.section || 'new';
   if (section === 'ops' || section === 'wafd') req_(d.opDate, 'تاريخ العملية');
   var doa = d.doa || today_();
@@ -398,6 +402,7 @@ function edit_(d, u) {
     var v = d.fields[k];
     if (k === 'meds') v = medsText_(v);
     if ((k === 'name' || k === 'dx' || k === 'age' || k === 'ward') && !String(v).trim()) throw new Error('هذا الحقل إجباري');
+    if (k === 'dx' && !dxCoded_(v)) throw new Error('اختار التشخيص من القائمة المعتمدة (ICD-10)');
     f.sh.getRange(f.row, col).setValue(v);
     changes.push(k);
   });
@@ -526,7 +531,8 @@ function operation_(d, u) {
   var list = procs.join(', ');
   var line = shortDate_(d.date) + ' Done: ' + list + '. Surgeon: ' + d.surgeon + (d.assistant ? ', assistant: ' + d.assistant : '') + '.';
   appendLine_(f.sh.getRange(f.row, C.SURG), line);
-  var note = longDate_(d.date) + '  Day 0 post ' + list + (d.anesthesia ? ' under ' + d.anesthesia : '') + '.' +
+  var plain = procs.map(function (x) { return x.replace(/\s*\(ICD-9 [^)]*\)/, ''); }).join(', ');
+  var note = longDate_(d.date) + '  Day 0 post ' + plain + (d.anesthesia ? ' under ' + d.anesthesia : '') + '.' +
     (d.findings ? ' Findings: ' + d.findings.trim().replace(/\.?$/, '.') : '') +
     (d.biopsy ? ' Specimen (' + d.specimen + ') sent for histopathology.' : '') +
     (d.note ? ' ' + d.note.trim() : '');
@@ -605,6 +611,11 @@ function discharge_(d, u) {
   out[D.AGE - 1] = v[C.AGE - 1]; out[D.GENDER - 1] = v[C.GENDER - 1]; out[D.WARD - 1] = v[C.WARD - 1];
   out[D.DOA - 1] = v[C.DOA - 1]; out[D.ID - 1] = v[C.ID - 1]; out[D.HX - 1] = v[C.HX - 1];
   out[D.LABS - 1] = v[C.LABS - 1]; out[D.IMAGING - 1] = v[C.IMAGING - 1]; out[D.DX - 1] = v[C.DX - 1];
+  if (d.finalDx && String(d.finalDx).trim() !== String(v[C.DX - 1]).trim()) {
+    if (!dxCoded_(d.finalDx)) throw new Error('اختار التشخيص النهائي من القائمة المعتمدة (ICD-10)');
+    out[D.DX - 1] = String(d.finalDx).trim();
+    v[C.NOTES - 1] = [v[C.NOTES - 1], 'Admission diagnosis: ' + v[C.DX - 1]].filter(String).join('\n');
+  }
   out[D.ADMBY - 1] = v[C.ADMBY - 1]; out[D.SURG - 1] = v[C.SURG - 1]; out[D.BIOPSY - 1] = v[C.BIOPSY - 1];
   out[D.RESULT - 1] = v[C.RESULT - 1]; out[D.CULTURE - 1] = v[C.CULTURE - 1];
   out[D.OTHER - 1] = [v[C.OTHER - 1], v[C.MEDS - 1] ? 'Medications:\n' + v[C.MEDS - 1] : ''].filter(String).join('\n');
@@ -620,6 +631,17 @@ function discharge_(d, u) {
   try { db.getRange(target, D.PROGRESS).setRichTextValue(f.sh.getRange(f.row, C.PROGRESS).getRichTextValue()); } catch (e) {}
   try { db.getRange(target, D.PLAN).setRichTextValue(f.sh.getRange(f.row, C.PLAN).getRichTextValue()); } catch (e) {}
   db.getRange(target, 1, 1, DB_COLS).setWrap(true).setVerticalAlignment('top').setBackground('#ffffff');
+  // full copy of what was archived, so nothing can be lost even if the DB row is later changed by hand
+  backup_(d.id, v[C.NAME - 1], target, out);
+  // verify the archive row before removing the patient from INPATIENT
+  SpreadsheetApp.flush();
+  var bad = verifyDbRow_(db, target, out);
+  if (bad.length) {
+    db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+    SpreadsheetApp.flush();
+    bad = verifyDbRow_(db, target, out);
+    if (bad.length) throw new Error('الأرشيف ما انكتب كامل (' + bad.join(', ') + '). المريض لسا بالقسم، جرب كمان مرة.');
+  }
   // remove from INPATIENT, put the placeholder back if the section is now empty
   var section = f.section;
   f.sh.deleteRow(f.row);
@@ -628,6 +650,51 @@ function discharge_(d, u) {
   metaSet_(d.id, m);
   log_(u, 'discharge', v[C.NAME - 1], d.outcome + ' / ' + longDate_(d.date) + ' -> DB row ' + target);
   return { dbRow: target, previous: previousAdmissions_(v[C.NAME - 1], v[C.ID - 1], target) };
+}
+
+
+/* --------------------------------------------- archive safety: backup + integrity check */
+function backupSheet_() {
+  var ss = ss_(), sh = ss.getSheetByName('APP_BACKUP');
+  if (!sh) { sh = ss.insertSheet('APP_BACKUP'); sh.getRange(1, 1, 1, 5).setValues([APP_TABS.APP_BACKUP]).setFontWeight('bold'); sh.hideSheet(); }
+  return sh;
+}
+function backup_(id, name, dbRow, out) {
+  backupSheet_().appendRow([now_(), id, name, dbRow, JSON.stringify(out)]);
+}
+/** Columns (letters) whose archived text is missing or different from what was written. */
+function verifyDbRow_(db, row, out) {
+  var got = db.getRange(row, 1, 1, DB_COLS).getDisplayValues()[0], bad = [];
+  for (var i = 0; i < DB_COLS; i++) {
+    var want = String(out[i] || '').trim();
+    if (want && String(got[i] || '').replace(/\s+/g, ' ').trim() !== want.replace(/\s+/g, ' ').trim()) bad.push(colLetter_(i + 1));
+  }
+  return bad;
+}
+function colLetter_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+/** Re-checks every archived discharge against its backup and fills back anything that went missing. */
+function archiveIntegrity_() {
+  var bsh = SpreadsheetApp.openById(CFG.SHEET_ID).getSheetByName('APP_BACKUP');
+  if (!bsh || bsh.getLastRow() < 2) return [];
+  var db = sheet_(CFG.DB), last = db.getLastRow();
+  var ids = db.getRange(1, D.APPID, last, 1).getDisplayValues().map(function (r) { return r[0]; });
+  var rows = bsh.getRange(2, 1, bsh.getLastRow() - 1, 5).getValues(), fixed = [];
+  rows.forEach(function (b) {
+    var out; try { out = JSON.parse(b[4]); } catch (e) { return; }
+    var r = ids.indexOf(String(b[1])) + 1;
+    if (!r) { // APP ID itself was wiped: fall back to the row recorded at discharge if the name still matches
+      var cand = Number(b[3]);
+      if (cand && cand <= last && String(db.getRange(cand, D.NAME).getDisplayValue()).trim() === String(b[2]).trim()) r = cand; else return;
+    }
+    var got = db.getRange(r, 1, 1, DB_COLS).getDisplayValues()[0], put = got.slice(), changed = [];
+    for (var i = 0; i < DB_COLS; i++) if (String(out[i] || '').trim() && !String(got[i] || '').trim()) { put[i] = out[i]; changed.push(colLetter_(i + 1)); }
+    if (changed.length) {
+      db.getRange(r, 1, 1, DB_COLS).setNumberFormat('@').setValues([put]);
+      fixed.push(b[2] + ' (row ' + r + ': ' + changed.join(',') + ')');
+    }
+  });
+  if (fixed.length) log_({ name: 'تلقائي' }, 'archive restored', '', fixed.join('; '));
+  return fixed;
 }
 
 /** Date the operation was done: from the app, or from a "Day 0" note / "Done" line the residents typed. */
@@ -642,10 +709,12 @@ function opDoneOf_(c, m) {
 
 function needsOperation_(section, c, m) {
   if (opDoneOf_(c, m) || m.opCancelled) return false;
+  // Tracheostomy cases were operated on the day they were added (Dr. Abood, 12/12/2026)
+  if (section === 'trach') return false;
   if (section === 'ops' || section === 'wafd') return true;
   var plan = String(c[C.PLAN - 1]).split('\n')[0];
   return /FESS|septo|tonsil|adenoid|tympano|mastoid|laryngo|\bDL\b|bronchoscop|esophagoscop|tracheostom|excision|biopsy|surgery|operation|ectomy|plasty|I\s*&\s*D|incision and drainage/i.test(plan)
-    && !/no surgery|conservative|medical management|refused surgery/i.test(plan);
+    && !/no surgery|conservative|medical management|refused surgery|trach(eostomy)? care/i.test(plan);
 }
 
 function restorePlaceholder_(section) {
@@ -724,6 +793,7 @@ function rollover(force) {
       moved.push(next.cells[0] + ' (' + next.section + ' -> dept)');
     }
     cleanEmptySubHeaders_();
+    try { archiveIntegrity_(); } catch (e) {}
     p.setProperty('ROLLOVER', t);
     if (moved.length) log_({ name: 'تلقائي' }, 'rollover', '', moved.join('; '));
     return { moved: moved };
@@ -1001,6 +1071,7 @@ function lastDataRow_(sh) {
   return 1;
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function dxCoded_(v) { return /\[ICD-10 [A-Z][0-9][0-9A-Z.]* \| ICD-9 [^\]]+\]/.test(String(v || '')); }
 function req_(v, label) { if (v === undefined || v === null || !String(v).trim()) throw new Error('حقل إجباري ناقص: ' + label); return v; }
 function newId_() { return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); }
 function now_() { return Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'); }

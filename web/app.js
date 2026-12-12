@@ -477,6 +477,55 @@ function modal(html, onMount) {
   return ov;
 }
 function closeModal() { const o = $('#ov'); if (o) o.remove(); S.modal = false; }
+/* ---------------------------------------------- approved diagnoses (ICD-10 / ICD-9-CM) */
+const DXL = window.ENT_DX || [];
+const DX_RE = /^(.*?)(?: \((Rt|Lt|Bilateral)\))? \[ICD-10 ([^ |\]]+) \| ICD-9 ([^\]]+)\]$/;
+function dxCompose(parts, det) { return parts.map(e => e.n + (e.side ? ' (' + e.side + ')' : '') + ' [ICD-10 ' + e.i10 + ' | ICD-9 ' + e.i9 + ']').join(' + ') + (det ? ' — ' + det : ''); }
+function dxParse(v) {
+  v = String(v || ''); let det = '';
+  const k = v.indexOf(' — '); if (k >= 0) { det = v.slice(k + 3).trim(); v = v.slice(0, k); }
+  const parts = []; let legacy = '';
+  v.split(' + ').forEach(x => { const m = DX_RE.exec(x.trim()); if (m) { const d = DXL.find(z => z.n === m[1]) || { n: m[1], i10: m[3], i9: m[4] }; parts.push({ n: d.n, i10: d.i10, i9: d.i9, side: m[2] || '' }); } else if (x.trim()) legacy += (legacy ? ' + ' : '') + x.trim(); });
+  return { parts, det, legacy };
+}
+function dxIsCoded(v) { const p = dxParse(v); return p.parts.length > 0 && !p.legacy; }
+function dxMatches(d, text) { const t = String(text || ''); if (!t) return false; if (t.toLowerCase().includes(d.n.toLowerCase()) || t.includes('ICD-10 ' + d.i10 + ' ')) return true; try { return !!d.al && new RegExp(d.al, 'i').test(t); } catch (e) { return false; } }
+function dxSearch(q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const words = q.split(/\s+/);
+  return DXL.map(d => { const hay = (d.n + ' ' + d.i10 + ' ' + d.i9 + ' ' + d.g).toLowerCase(); let sc = words.every(w => hay.includes(w)) ? 2 : 0; if (!sc && d.al) { try { if (new RegExp(d.al, 'i').test(q)) sc = 1; } catch (e) {} } return { d, sc }; })
+    .filter(x => x.sc).sort((a, b) => b.sc - a.sc).slice(0, 12).map(x => x.d);
+}
+function dxPicker(id, value, label) {
+  const p = dxParse(value);
+  return `<div class="dxp" id="${id}_w"><div class="lab">${esc(label || 'DIAGNOSIS')}<span class="req">*</span> <span class="mut" style="font-weight:400;font-size:11.5px">من القائمة المعتمدة (ICD-10 / ICD-9)</span></div>
+    ${p.legacy ? `<div class="banner amb" style="font-size:12px">التشخيص المكتوب: <b class="ltr">${esc(p.legacy)}</b>. اختار التشخيص المعتمد اللي بيطابقه.</div>` : ''}
+    <div id="${id}_sel" class="chk" style="margin-bottom:6px"></div>
+    <div class="search">${ICON.search}<input class="inp ltr" id="${id}_q" autocomplete="off" placeholder="Search diagnosis or ICD-10, e.g. peritonsillar / J36"></div>
+    <div id="${id}_res" class="dxres"></div>
+    <input class="inp ltr" id="${id}_det" style="margin-top:6px" value="${esc(p.det)}" placeholder="Details (optional), e.g. with trismus / grade II">
+    <input type="hidden" id="${id}" value="${esc(dxIsCoded(value) ? value : '')}"><div class="errt hide" id="${id}_e"></div></div>`;
+}
+function bindDxPicker(id, value) {
+  const st = dxParse(value);
+  const hid = $('#' + id), q = $('#' + id + '_q'), res = $('#' + id + '_res'), det = $('#' + id + '_det');
+  const write = () => { hid.value = st.parts.length ? dxCompose(st.parts, det.value.trim()) : ''; };
+  const draw = () => {
+    $('#' + id + '_sel').innerHTML = st.parts.map((e, i) => `<span class="chip on ltr dxchip">${esc(e.n)} <small>${esc(e.i10)} · ${esc(e.i9)}</small>
+      <select data-side="${i}">${['', 'Rt', 'Lt', 'Bilateral'].map(sd => `<option value="${sd}" ${e.side === sd ? 'selected' : ''}>${sd || 'side'}</option>`).join('')}</select><b data-rmdx="${i}" style="cursor:pointer">✕</b></span>`).join('');
+    document.querySelectorAll('#' + id + '_sel [data-side]').forEach(sel => sel.onchange = () => { st.parts[+sel.dataset.side].side = sel.value; write(); });
+    document.querySelectorAll('#' + id + '_sel [data-rmdx]').forEach(b => b.onclick = () => { st.parts.splice(+b.dataset.rmdx, 1); draw(); });
+    write();
+  };
+  const show = list => { res.innerHTML = list.map((d, i) => `<button type="button" class="dxopt ltr" data-dxi="${DXL.indexOf(d)}"><b>${esc(d.n)}</b><span>ICD-10 ${esc(d.i10)} · ICD-9 ${esc(d.i9)} · ${esc(d.g)}</span></button>`).join('');
+    res.querySelectorAll('[data-dxi]').forEach(b => b.onclick = () => { const d = DXL[+b.dataset.dxi]; if (!st.parts.some(x => x.n === d.n)) st.parts.push({ n: d.n, i10: d.i10, i9: d.i9, side: '' }); q.value = ''; res.innerHTML = ''; draw(); }); };
+  q.oninput = () => show(dxSearch(q.value));
+  det.oninput = write;
+  if (st.legacy && !st.parts.length) show(DXL.filter(d => d.al && dxMatches(d, st.legacy)).slice(0, 6));
+  draw();
+}
+function procLabel(n) { const c = (window.ENT_PROC_CODE || {})[n]; return c ? n + ' (ICD-9 ' + c + ')' : n; }
+
 function field(label, id, opts = {}) {
   const v = esc(opts.value || '');
   let input;
@@ -568,10 +617,11 @@ function editSheet(p) {
   const c = p.cells;
   const keys = Object.keys(EDIT_KEYS).map(Number);
   modal(`<h2>تعديل البيانات</h2><div class="mut" style="font-size:12.5px">للتصحيح. الملاحظات والخطة بتنضاف من أزرارها.</div>
-    ${keys.map(i => field(IN_LABELS[i], 'e_' + i, { value: i === K.MEDS ? c[i] : c[i], ltr: i >= K.DX && i !== K.ADMBY, type: [K.HX, K.MEDS, K.SURG, K.LABS, K.IMAGING, K.CULTURE, K.OTHER, K.NOTES, K.BIOPSY, K.RESULT].includes(i) ? 'textarea' : 'text', req: [K.NAME, K.AGE, K.DX, K.WARD].includes(i) })).join('')}
+    ${keys.map(i => i === K.DX ? dxPicker('e_8', c[i]) : field(IN_LABELS[i], 'e_' + i, { value: i === K.MEDS ? c[i] : c[i], ltr: i >= K.DX && i !== K.ADMBY, type: [K.HX, K.MEDS, K.SURG, K.LABS, K.IMAGING, K.CULTURE, K.OTHER, K.NOTES, K.BIOPSY, K.RESULT].includes(i) ? 'textarea' : 'text', req: [K.NAME, K.AGE, K.DX, K.WARD].includes(i) })).join('')}
     <div class="foot"><button class="btn b-pri" style="width:100%" id="e_save">حفظ التعديلات</button></div>`, () => {
+    bindDxPicker('e_8', c[K.DX]);
     $('#e_save').onclick = async e => {
-      if (!needAll([['e_0', 'إجباري'], ['e_3', 'إجباري'], ['e_8', 'إجباري'], ['e_5', 'إجباري']])) return;
+      if (!needAll([['e_0', 'إجباري'], ['e_3', 'إجباري'], ['e_8', 'اختار التشخيص من القائمة المعتمدة'], ['e_5', 'إجباري']])) return;
       const fields = {};
       keys.forEach(i => { const v = document.getElementById('e_' + i).value; if (v !== c[i]) fields[EDIT_KEYS[i]] = v; });
       if (!Object.keys(fields).length) return closeModal();
@@ -603,7 +653,8 @@ function opFields(p, prefix) {
     <div class="search">${ICON.search}<input class="inp ltr" id="${prefix}_q" placeholder="Search procedure / اكتب عملية مش بالقائمة"></div>
     <div id="${prefix}_sel" class="chk" style="margin-top:8px"></div>
     <div id="${prefix}_list" style="max-height:210px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:8px">
-      ${Object.entries(PROCS).map(([g, l]) => `<div class="mut" style="font-size:11px;font-weight:700;margin:4px 2px">${g}</div><div class="chk">${l.map(x => `<button type="button" class="chip" data-proc="${esc(x)}">${esc(x)}</button>`).join('')}</div>`).join('')}</div>
+      ${Object.entries(PROCS).map(([g, l]) => `<div class="mut" style="font-size:11px;font-weight:700;margin:4px 2px">${g}</div><div class="chk">${l.map(x => `<button type="button" class="chip" data-proc="${esc(procLabel(x))}">${esc(x)} <small class="mut">${esc((window.ENT_PROC_CODE || {})[x] || '')}</small></button>`).join('')}</div>`).join('')}
+      ${(window.ENT_PROC_ALL || []).map(([g, l]) => `<div class="mut" style="font-size:11px;font-weight:700;margin:8px 2px 4px">ICD-9 · ${esc(g)}</div><div class="chk">${l.map(([cd, n]) => `<button type="button" class="chip ltr" data-proc="${esc(n + ' (ICD-9 ' + cd + ')')}">${esc(n)} <small class="mut">${esc(cd)}</small></button>`).join('')}</div>`).join('')}</div>
     <div class="errt hide" id="${prefix}_procs_e">اختار عملية وحدة على الأقل</div>
     <div class="two">${field('تاريخ العملية', prefix + '_date', { type: 'date', value: dmyToIso(sd && sd <= today() ? fmt(sd) : todayStr()), req: true })}${field('التخدير', prefix + '_an', { type: 'select', options: [['GA', 'GA'], ['LA', 'LA'], ['Sedation', 'Sedation'], ['', '—']], value: 'GA' })}</div>
     <div class="two">${field('الجراح', prefix + '_sur', { req: true, ph: 'Dr. ...', list: 'docs' })}${field('المساعد', prefix + '_as', { ph: 'Dr. ...', list: 'docs' })}</div>
@@ -667,6 +718,10 @@ function dischargeSheet(p) {
       <div class="seg" style="margin-top:10px"><button class="on" data-om="done">العملية انعملت</button><button data-om="no">ما انعملت</button></div>
       <div id="dop">${opFields(p, 'd')}</div><div id="dno" class="hide">${field('ليش ما انعملت؟', 'd_reason', { req: true, ltr: true, ph: 'e.g. Refused surgery / postponed' })}</div>
       <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>` : ''}
+    <div class="lab">التشخيص عند الخروج<span class="req">*</span></div>
+    <div class="card" style="padding:10px 12px;box-shadow:none"><div class="ltr" style="font-weight:600;color:#1e3a8a">${esc(p.cells[K.DX] || '—')}</div>
+      <label class="row" style="gap:6px;margin-top:6px;font-size:13px"><input type="checkbox" id="d_dxch"> التشخيص تغيّر عن تشخيص الدخول</label></div>
+    <div id="d_dxw" class="${dxIsCoded(p.cells[K.DX]) ? 'hide' : ''}">${dxPicker('d_dx', p.cells[K.DX], 'التشخيص النهائي')}</div>
     <div class="lab">تاريخ الخروج الفعلي<span class="req">*</span></div>
     <input class="inp" type="date" id="d_dd" value="${dmyToIso(todayStr())}" max="${dmyToIso(todayStr())}" min="${dmyToIso(p.cells[K.DOA])}">
     <div class="errt hide" id="d_dd_e"></div>
@@ -684,6 +739,9 @@ function dischargeSheet(p) {
     <div class="mut" style="font-size:11px;text-align:center;margin-top:6px">ينتقل لـ ENT DATABASE بالأعمدة الصح وينحذف من INPATIENT</div></div>`, () => {
     let mode = 'done', outcome = '';
     const getOp = needOp ? bindOpFields('d') : null;
+    bindDxPicker('d_dx', p.cells[K.DX]);
+    const dxCoded = dxIsCoded(p.cells[K.DX]); if (!dxCoded) $('#d_dxch').checked = true;
+    $('#d_dxch').onchange = () => $('#d_dxw').classList.toggle('hide', !$('#d_dxch').checked && dxCoded);
     document.querySelectorAll('[data-om]').forEach(b => b.onclick = () => { mode = b.dataset.om; document.querySelectorAll('[data-om]').forEach(x => x.classList.toggle('on', x === b)); $('#dop').classList.toggle('hide', mode !== 'done'); $('#dno').classList.toggle('hide', mode === 'done'); });
     document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
       outcome = b.dataset.o; document.querySelectorAll('[data-o]').forEach(x => x.classList.toggle('on', x === b));
@@ -698,6 +756,8 @@ function dischargeSheet(p) {
       if (dd && dd > today()) { $('#d_dd_e').textContent = 'التاريخ بالمستقبل'; $('#d_dd_e').classList.remove('hide'); ok = false; }
       if (dd && doa && dd < doa) { $('#d_dd_e').textContent = 'قبل تاريخ الدخول'; $('#d_dd_e').classList.remove('hide'); ok = false; }
       $('#d_out_e').classList.toggle('hide', !!outcome); if (!outcome) ok = false;
+      const dxChanged = $('#d_dxch').checked || !dxIsCoded(p.cells[K.DX]);
+      if (dxChanged && !needAll([['d_dx', 'اختار التشخيص النهائي من القائمة المعتمدة']])) ok = false;
       const o = OUTCOMES.find(x => x.v === outcome);
       if (o && o.needs && !needAll([['d_ref', 'اكتب لوين']])) ok = false;
       let op = null, cancel = null;
@@ -711,7 +771,7 @@ function dischargeSheet(p) {
       await run(e.currentTarget, async () => {
         if (op) await api('operation', Object.assign({ id: p.id }, op));
         if (cancel) await api('operation', { id: p.id, cancelled: true, reason: cancel, date: isoToDmy(val('d_dd')) });
-        const r = await api('discharge', { id: p.id, date: isoToDmy(val('d_dd')), outcome, referredTo: val('d_ref'), disTo: val('d_to'), biopsy: op ? op.biopsy : bx, specimen: val('d_spec2'), biopsyProc: val('d_proc2'), summary: val('d_sum'), category: val('d_cat') });
+        const r = await api('discharge', { id: p.id, date: isoToDmy(val('d_dd')), outcome, referredTo: val('d_ref'), disTo: val('d_to'), biopsy: op ? op.biopsy : bx, specimen: val('d_spec2'), biopsyProc: val('d_proc2'), summary: val('d_sum'), category: val('d_cat'), finalDx: dxChanged && val('d_dx') !== p.cells[K.DX] ? val('d_dx') : '' });
         closeModal();
         toast('طلع المريض وانتقل للأرشيف (صف ' + r.dbRow + ')');
         if (r.previous && r.previous.length) setTimeout(() => toast('انتبه: إله ' + r.previous.length + ' دخول سابق بالأرشيف'), 2700);
@@ -741,13 +801,13 @@ function viewAdmit() {
       ${field('اسم المريض الرباعي', 'a_name', { req: true, value: d.name })}
       <div id="a_prev"></div>
       <div class="two">${field('العمر', 'a_age', { req: true, value: d.age, mode: 'numeric' })}${field('الجنس', 'a_gender', { type: 'select', options: [['', '—'], ['Male', 'ذكر'], ['Female', 'أنثى']], value: d.gender })}</div>
-      <div class="two">${field('رقم الهوية', 'a_nid', { value: d.nid, mode: 'numeric' })}${field('الجوال', 'a_mobile', { value: d.mobile, mode: 'tel' })}</div>
+      <div class="two">${field('رقم الهوية', 'a_nid', { value: d.nid, mode: 'numeric', req: true })}${field('الجوال', 'a_mobile', { value: d.mobile, mode: 'tel', req: true })}</div>
       <div class="two">${field('تاريخ الميلاد', 'a_dob', { value: d.dob, ph: 'سنة أو تاريخ' })}${field('القسم / الغرفة', 'a_ward', { req: true, value: d.ward, list: 'wards' })}</div>
       <datalist id="wards">${[...new Set(S.ward.patients.map(p => p.cells[K.WARD]).filter(Boolean).concat(['جراحة رجال', 'جراحة حريم', 'جراحة ميداني', 'أطفال', 'ICU', 'عناية متوسطة', 'PICU', 'NICU']))].map(w => `<option value="${esc(w)}">`).join('')}</datalist>
       <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || todayStr()), req: true })}${field('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
       <div id="a_opw" class="${['ops', 'wafd'].includes(d.section) ? '' : 'hide'}"><div class="two">${field('تاريخ العملية', 'a_opdate', { type: 'date', value: dmyToIso(d.opDate || ''), req: true })}${field('العملية', 'a_opname', { ltr: true, value: d.opName, req: true, ph: 'FESS' })}</div></div>`;
   } else if (st === 2) {
-    body = `${field('DIAGNOSIS', 'a_dx', { req: true, ltr: true, value: d.dx })}
+    body = `${dxPicker('a_dx', d.dx)}
       ${field('ADMISSION HISTORY & EXAMINATION', 'a_hx', { type: 'textarea', ltr: true, value: d.hx, rows: 6, ph: 'xx y/o male, no CMI, no drug allergy, c/o ... O/E: ...' })}
       ${field('Labs الدخول', 'a_labs', { ltr: true, value: d.labs, ph: 'WBC 9, Hb 13, PLT 250' })}
       ${field('Imaging', 'a_imaging', { ltr: true, value: d.imaging, ph: 'CT sinus: ...' })}
@@ -766,10 +826,11 @@ function viewAdmit() {
     <div class="pad" style="max-width:640px">${body}<div class="missing errt hide" id="a_miss" style="text-align:center;margin-top:14px;font-size:12.5px"></div>
     <div class="two" style="margin-top:16px">${st > 1 ? '<button class="btn b-ghost" id="a_back">رجوع</button>' : ''}<button class="btn b-pri" id="a_next">${st === 3 ? 'حفظ الدخول' : 'التالي'}</button></div><div style="height:30px"></div></div>`;
   shell('ward', html);
+  if ($('#a_dx_q')) bindDxPicker('a_dx', d.dx);
   const collect = () => {
     const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
     const map = { a_name: 'name', a_age: 'age', a_gender: 'gender', a_nid: 'nid', a_mobile: 'mobile', a_dob: 'dob', a_ward: 'ward', a_by: 'admittedBy', a_opname: 'opName', a_dx: 'dx', a_hx: 'hx', a_labs: 'labs', a_imaging: 'imaging', a_meds: 'meds', a_plan: 'plan', a_culture: 'culture', a_cat: 'category' };
-    Object.keys(map).forEach(id => { const v = g(id); if (v !== undefined) d[map[id]] = v; });
+    Object.keys(map).forEach(id => { const v = g(id); if (v === undefined) return; if (id === 'a_dx' && !v && d.dx && !dxIsCoded(d.dx)) return; d[map[id]] = v; });
     if (g('a_doa') !== undefined) d.doa = isoToDmy(g('a_doa'));
     if (g('a_opdate') !== undefined) d.opDate = g('a_opdate') ? isoToDmy(g('a_opdate')) : '';
   };
@@ -781,8 +842,8 @@ function viewAdmit() {
   $('#a_next').onclick = async e => {
     collect();
     let req = [];
-    if (st === 1) { req = [['a_name', 'الاسم إجباري'], ['a_age', 'العمر إجباري'], ['a_ward', 'لازم تختار وين المريض نايم'], ['a_doa', 'تاريخ الدخول'], ['a_by', 'مين أدخله']]; if (['ops', 'wafd'].includes(d.section)) req.push(['a_opdate', 'تاريخ العملية إجباري'], ['a_opname', 'اكتب العملية']); }
-    if (st === 2) req = [['a_dx', 'التشخيص إجباري'], ['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
+    if (st === 1) { req = [['a_name', 'الاسم إجباري'], ['a_age', 'العمر إجباري'], ['a_ward', 'لازم تختار وين المريض نايم'], ['a_nid', 'رقم الهوية إجباري'], ['a_mobile', 'رقم الجوال إجباري'], ['a_doa', 'تاريخ الدخول'], ['a_by', 'مين أدخله']]; if (['ops', 'wafd'].includes(d.section)) req.push(['a_opdate', 'تاريخ العملية إجباري'], ['a_opname', 'اكتب العملية']); }
+    if (st === 2) req = [['a_dx', 'اختار التشخيص من القائمة المعتمدة'], ['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
     if (!needAll(req)) { const m = $('#a_miss'); const T = x => window.ENT_I18N ? ENT_I18N.tr(x) : x; const en = window.ENT_I18N && ENT_I18N.lang() === 'en';
       m.textContent = T('ناقص:') + ' ' + req.filter(([id]) => !val(id)).map(r => T(r[1].replace(/ إجباري[ة]?|لازم |اكتب /g, ''))).join(en ? ', ' : '، '); m.classList.remove('hide'); return; }
     if (st < 3) { ADM.step++; viewAdmit(); window.scrollTo(0, 0); return; }
@@ -1072,7 +1133,10 @@ function renderDb() {
   const years = [...new Set(rows.map(r => { const d = dbDate(r); return d ? d.getFullYear() : null; }).filter(Boolean))].sort((a, b) => b - a);
   const cats = categories();
   const q = norm(Q.q), words = q.split(' ').filter(Boolean);
+  if (!S.db._dx) S.db._dx = new Map(rows.map(r => [r, DXL.filter(d => d.al !== '' && dxMatches(d, r.c[DB.DX])).map(d => d.n)]));
+  const dxCount = {}; S.db._dx.forEach(l => l.forEach(n => { dxCount[n] = (dxCount[n] || 0) + 1; }));
   let list = rows.filter(r => {
+    if (Q.dx && !(S.db._dx.get(r) || []).includes(Q.dx)) return false;
     if (Q.list && !(lists[Q.list] || []).some(l => l.patient === r.key)) return false;
     if (Q.outcome && !String(r.c[DB.OUTCOME]).startsWith(Q.outcome)) return false;
     if (Q.cat && r.c[DB.CATEGORY] !== Q.cat) return false;
@@ -1082,7 +1146,7 @@ function renderDb() {
     if (words.length) { const hay = norm(r.c.join(' ')); if (!words.every(w => hay.includes(w))) return false; }
     return true;
   });
-  const dxKey = r => norm(r.c[DB.DX] || r.c[DB.HX].slice(0, 60));
+  const dxKey = r => norm(((S.db._dx.get(r) || [])[0]) || r.c[DB.DX] || r.c[DB.HX].slice(0, 60));
   if (Q.sort === 'date-desc') list.sort((a, b) => (dbDate(b) || 0) - (dbDate(a) || 0) || b.row - a.row);
   if (Q.sort === 'date-asc') list.sort((a, b) => (dbDate(a) || 0) - (dbDate(b) || 0) || a.row - b.row);
   if (Q.sort === 'dx') list.sort((a, b) => dxKey(a).localeCompare(dxKey(b)));
@@ -1096,6 +1160,7 @@ function renderDb() {
     <div class="search">${ICON.search}<input class="inp" id="db_q" placeholder="ابحث بأي إشي: اسم، تشخيص، عملية، نتيجة… (كلمات متعددة)" value="${esc(Q.q)}"></div>
     <div class="toolbar" style="margin-top:8px">
       <select class="inp" id="db_sort">${[['date-desc', 'الأحدث أول'], ['date-asc', 'الأقدم أول'], ['dx', 'حسب التشخيص'], ['cat', 'حسب التصنيف'], ['name', 'حسب الاسم']].map(([k, t]) => `<option value="${k}" ${Q.sort === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select class="inp ltr" id="db_dx" style="grid-column:1/-1"><option value="">كل التشخيصات المعتمدة</option>${DXL.filter(d => dxCount[d.n]).sort((a, b) => a.n.localeCompare(b.n)).map(d => `<option value="${esc(d.n)}" ${Q.dx === d.n ? 'selected' : ''}>${esc(d.n)} — ${esc(d.i10)} (${dxCount[d.n]})</option>`).join('')}</select>
       <select class="inp" id="db_year"><option value="">كل السنين</option>${years.map(y => `<option ${Q.year === String(y) ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <select class="inp" id="db_out"><option value="">كل الـ Outcomes</option>${OUTCOMES.map(o => `<option value="${o.v}" ${Q.outcome === o.v ? 'selected' : ''}>${o.v}</option>`).join('')}</select>
       <select class="inp" id="db_cat"><option value="">كل التصنيفات</option>${cats.map(c => `<option ${Q.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -1116,6 +1181,7 @@ function renderDb() {
   $('#db_q').oninput = e => { clearTimeout(S._dbt); const v = e.target.value; S._dbt = setTimeout(() => { Q.q = v; Q.page = 0; renderDb(); const n = $('#db_q'); n.focus(); n.setSelectionRange(v.length, v.length); }, 250); };
   $('#db_sort').onchange = e => set('sort', e.target.value); $('#db_year').onchange = e => set('year', e.target.value);
   $('#db_out').onchange = e => set('outcome', e.target.value); $('#db_cat').onchange = e => set('cat', e.target.value);
+  $('#db_dx').onchange = e => set('dx', e.target.value);
   $('#db_bx').onchange = e => set('bx', e.target.value); $('#db_list').onchange = e => set('list', e.target.value);
   if ($('#db_pp')) { $('#db_pp').onclick = () => { Q.page--; renderDb(); window.scrollTo(0, 0); }; $('#db_np').onclick = () => { Q.page++; renderDb(); window.scrollTo(0, 0); }; }
   document.querySelectorAll('[data-sel]').forEach(cb => { cb.onclick = e => e.stopPropagation(); cb.onchange = () => { if (cb.checked) Q.sel[cb.dataset.sel] = 1; else delete Q.sel[cb.dataset.sel]; renderDb(); }; });

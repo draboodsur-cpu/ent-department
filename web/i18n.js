@@ -254,6 +254,13 @@ var D = {
   'هاي الخطوة بدها نت عشان تنفحص مع الشيت. جرب لما يرجع النت.': 'This step needs internet to be checked against the sheet. Try when you are back online.',
   'انحفظت على الجهاز وبتنبعت لما يرجع النت': 'Saved on this device; will be sent when the connection returns',
   'انبعت كل اللي كان مستني': 'Everything pending was sent',
+  'من القائمة المعتمدة (ICD-10 / ICD-9)': 'from the approved list (ICD-10 / ICD-9)',
+  'التشخيص المكتوب:': 'Written diagnosis:', 'اختار التشخيص المعتمد اللي بيطابقه.': 'Choose the matching approved diagnosis.',
+  'اختار التشخيص من القائمة المعتمدة': 'Choose the diagnosis from the approved list',
+  'اختار التشخيص النهائي من القائمة المعتمدة': 'Choose the final diagnosis from the approved list',
+  'التشخيص عند الخروج': 'Diagnosis at discharge', 'التشخيص تغيّر عن تشخيص الدخول': 'Diagnosis changed from admission diagnosis',
+  'التشخيص النهائي': 'Final diagnosis', 'كل التشخيصات المعتمدة': 'All approved diagnoses',
+  'رقم الهوية إجباري': 'ID number is required', 'رقم الجوال إجباري': 'Mobile number is required',
   'اللغة': 'Language', 'English': 'English', 'عربي': 'عربي'
 };
 var PATTERNS = [

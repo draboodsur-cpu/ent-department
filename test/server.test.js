@@ -32,8 +32,10 @@ t('no rollover before 9:30 / same day', () => assert(names().includes('سامي 
 
 // admission: mandatory fields
 t('admit refuses missing age', () => assert(/العمر/.test(fail('admit', { name: 'x', dx: 'y', meds: 'z', ward: 'w', plan: 'p' }))));
+t('admit refuses free-text diagnosis', () => assert(/المعتمدة/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis', nid: '1', mobile: '1', meds: 'z', ward: 'w', plan: 'p' }))));
+t('admit refuses missing ID / mobile', () => assert(/الهوية|الجوال/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', meds: 'z', ward: 'w', plan: 'p' }))));
 t('admit refuses missing meds', () => assert(/العلاج/.test(fail('admit', { name: 'x', age: '3', dx: 'y', ward: 'w', plan: 'p' }))));
-const a1 = call('admit', { name: 'طارق سمير', age: '40', gender: 'Male', dx: 'Epistaxis', meds: 'Tranexamic acid\nAcamol', ward: 'جراحة رجال', plan: 'Nasal packing, CBC', labs: 'Hb 11' });
+const a1 = call('admit', { name: 'طارق سمير', age: '40', gender: 'Male', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', nid: '400000001', mobile: '0599000001', meds: 'Tranexamic acid\nAcamol', ward: 'جراحة رجال', plan: 'Nasal packing, CBC', labs: 'Hb 11' });
 t('admit adds under دخول جديد with formatted cols', () => {
   const r = IN().find(r => r[0] === 'طارق سمير');
   assert.equal(col(r, 13), '- Tranexamic acid\n- Acamol');
@@ -42,12 +44,12 @@ t('admit adds under دخول جديد with formatted cols', () => {
   assert.equal(col(r, 7), '11/12/2026'); assert.equal(col(r, 14), 'د. عبد الهادي صيام');
   assert(names().indexOf('طارق سمير') < names().indexOf('حالات القسم'));
 });
-const a2 = call('admit', { name: 'سلمى عادل', age: '6', dx: 'Adenotonsillar hypertrophy', meds: 'Acamol', ward: 'أطفال', plan: 'Adenotonsillectomy', section: 'ops', opDate: '12/12/2026', opName: 'Adenotonsillectomy' });
+const a2 = call('admit', { name: 'سلمى عادل', age: '6', dx: 'Adenotonsillar hypertrophy [ICD-10 J35.3 | ICD-9 474.10]', nid: '400000002', mobile: '0599000002', meds: 'Acamol', ward: 'أطفال', plan: 'Adenotonsillectomy', section: 'ops', opDate: '12/12/2026', opName: 'Adenotonsillectomy' });
 t('surgery admission replaces placeholder', () => {
   assert(!names().includes('لا يوجد حالات عمليات'));
   const i = names().indexOf('حالات العمليات'); assert.equal(names()[i + 1], 'سلمى عادل');
 });
-t('surgery admission needs op date', () => assert(/تاريخ العملية/.test(fail('admit', { name: 'x', age: '3', dx: 'y', meds: 'z', ward: 'w', plan: 'p', section: 'ops' }))));
+t('surgery admission needs op date', () => assert(/تاريخ العملية/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', nid: '1', mobile: '1', meds: 'z', ward: 'w', plan: 'p', section: 'ops' }))));
 
 // note
 call('note', { id: a1.id, text: '1st day of admission. No more bleeding.', planUpdate: 'Remove packs tomorrow' });
@@ -104,12 +106,13 @@ const dbLen = g.__books[SID].sheets['ENT DATABASE'].getLastRow();
 const D1 = call('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Improved', biopsy: false, category: 'Epistaxis' });
 t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
   const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db[D1.dbRow - 1];
-  assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis');
+  assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]');
   assert.equal(r[23], '11/12/2026'); assert.equal(r[26], 'Improved'); assert.equal(r[27], 'Epistaxis'); assert.equal(r[29], 'No');
   assert(r[20].startsWith('12/12/2026  2nd day.')); assert(r[19].includes('Medications:\n- Tranexamic acid'));
   assert(!names().includes('طارق سمير'));
 });
-const prev = call('discharge', { id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false });
+const prev = call('discharge', { id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9 | ICD-9 471.9]' });
+t('final diagnosis replaces admission dx in archive, admission dx kept in notes', () => { const r = g.__books[SID].sheets['ENT DATABASE'].data[prev.dbRow - 1]; assert.match(r[13], /^Chronic rhinosinusitis with nasal polyps \(Bilateral\) \[ICD-10 J33.9/); assert.match(r[25], /Admission diagnosis: Nasal polyps/); });
 t('discharge returns previous admissions', () => assert(prev.previous.length >= 1));
 t('ops case discharge allowed after op', () => assert(call('discharge', { id: a2.id, date: '12/12/2026', outcome: 'Improved', disTo: 'Home' })));
 
@@ -146,6 +149,20 @@ t('disabled user token stops working', () => { assert.equal(g.call('ward', {}, L
 t('audit log written', () => assert(call('log').length > 10));
 t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equal(w.find(x => x.name === 'هبة نمر سالم').date, '11/12/2026'); });
 
+
+// archive safety: backup + integrity restore
+{
+  const dbs = g.__books[SID].sheets['ENT DATABASE'];
+  const bk = g.__books[SID].sheets['APP_BACKUP'];
+  t('discharge writes a full backup row', () => assert(bk && bk.data.length >= 2));
+  const row = D1.dbRow, before = dbs.data[row - 1].slice();
+  for (let i = 2; i < 30; i++) if (i !== 3 && i !== 21) dbs.data[row - 1][i] = '';   // wipe like the 12/12 incident
+  const fixed = g.archiveIntegrity_();
+  t('integrity check refills wiped archive cells', () => {
+    assert(fixed.length >= 1);
+    assert.equal(dbs.data[row - 1][13], before[13]); assert.equal(dbs.data[row - 1][28], before[28]);
+  });
+}
 // postpone with a new date (Saturday 12/12)
 {
   const rana = call('ward').patients.find(p => p.cells[0] === 'رنا يوسف عابد');
