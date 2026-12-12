@@ -87,15 +87,16 @@ t('waitlist marked Done with M/D/Y date', () => {
 // rollover on Saturday 12/12 09:40
 g.__setNow(new Date('2026-12-12T07:40:00Z'));
 W = call('ward');
-t('rollover after meeting: new admissions (<today) and operated (<today) -> dept', () => {
+t('rollover after meeting: new admissions (<today) -> dept; operated stay in their section until discharge', () => {
   const by = s => W.patients.filter(p => p.section === s).map(p => p.cells[0]);
   assert.deepEqual(by('new'), []);
   assert(by('dept').includes('سامي خليل النجار') && by('dept').includes('طارق سمير'));
-  assert(by('dept').includes('هبة نمر سالم') && by('dept').includes('علاء محمد درويش'));
-  assert(by('ops').includes('سلمى عادل'), 'operated today stays until tomorrow meeting');
+  assert(by('wafd').includes('هبة نمر سالم') && by('wafd').includes('علاء محمد درويش'), 'operated wafd stay');
+  assert(!by('dept').includes('هبة نمر سالم'));
+  assert(by('ops').includes('سلمى عادل'));
   assert(by('wafd').includes('رنا يوسف عابد'));
   assert(names().includes('لا يوجد دخول جديد'));
-  assert(!names().includes('عمليات الجمعة 11/12'), 'empty sub-header removed');
+  assert(names().includes('عمليات الجمعة 11/12'), 'sub-header kept while it has patients');
 });
 
 // discharge with past date -> DB

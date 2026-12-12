@@ -39,7 +39,7 @@ const DB_LABELS = ['NAME','Mobile','DOB','Age','Gender','Ward','DOA','ID','File 
 
 const GROUPS = [
   { key: 'new',   title: 'دخول جديد',        color: 'var(--new)',  sub: 'بيتعرض بأول اجتماع' },
-  { key: 'done',  title: 'عمليات انعملت',     color: 'var(--done)', sub: 'بتتعرض باجتماع اليوم اللي بعد العملية' },
+  { key: 'done',  title: 'حالات منجزة',     color: 'var(--done)', sub: 'انعملت العملية، بتضل هون لحد الخروج' },
   { key: 'dept',  title: 'حالات القسم',       color: 'var(--dept)' },
   { key: 'ops',   title: 'عمليات مجدولة',      color: 'var(--op)',   sub: 'حالات العمليات والوفد' },
   { key: 'trach', title: 'حالات مشتركة - Tracheostomy', color: 'var(--trach)' }
@@ -350,7 +350,7 @@ function renderWard() {
     <div class="pad">
     <div class="hero"><div class="ic">${ICON.meet.replace('<svg', '<svg width="24" height="24"')}</div>
       <div class="grow"><div style="font-weight:700;font-size:15px">${esc(nextMeet)}</div>
-      <div style="font-size:12px;opacity:.75">${gr.new.length} دخول جديد · ${gr.done.length} عمليات انعملت · ${pts.length} حالة</div></div>
+      <div style="font-size:12px;opacity:.75">${gr.new.length} دخول جديد · ${gr.done.length} حالات منجزة · ${pts.length} حالة</div></div>
       <a class="go" href="#meeting">ابدأ</a></div>
     ${allAlerts.length ? `<div class="alertbox" id="alerts"><b>⚠️ ${allAlerts.length} أشياء لازم تنعمل</b><div>${esc(summarizeAlerts(allAlerts))}</div></div>` : ''}
     <div class="search" style="margin-top:12px">${ICON.search}<input class="inp" id="wq" placeholder="ابحث باسم المريض أو التشخيص"></div>
@@ -866,7 +866,7 @@ function uploadFlow(file, p, done, kind) {
 function meetingOrder() {
   const gr = grouped(S.ward.patients);
   const out = [];
-  [['new', 'دخول جديد'], ['done', 'عمليات انعملت'], ['dept', 'حالات القسم'], ['ops', 'عمليات مجدولة'], ['trach', 'Tracheostomy']].forEach(([k, t]) => (gr[k] || []).forEach(p => out.push({ p, g: k, gt: t })));
+  [['new', 'دخول جديد'], ['done', 'حالات منجزة'], ['dept', 'حالات القسم'], ['ops', 'عمليات مجدولة'], ['trach', 'Tracheostomy']].forEach(([k, t]) => (gr[k] || []).forEach(p => out.push({ p, g: k, gt: t })));
   return out;
 }
 async function viewMeeting() {

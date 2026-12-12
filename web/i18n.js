@@ -37,7 +37,7 @@ var D = {
   'عمليات الوفد': 'Visiting team operations',
   'حالات مشتركة - Tracheostomy cases': 'Shared cases - Tracheostomy',
   'حالات مشتركة - Tracheostomy': 'Shared cases - Tracheostomy',
-  'عمليات انعملت': 'Operated',
+  'عمليات انعملت': 'Operated', 'حالات منجزة': 'Operated (until discharge)', 'انعملت العملية، بتضل هون لحد الخروج': 'operated, stays here until discharge',
   'عمليات مجدولة': 'Scheduled operations',
   'بيتعرض بأول اجتماع': 'presented at the next meeting',
   'بتتعرض باجتماع اليوم اللي بعد العملية': 'presented at the meeting after the operation',

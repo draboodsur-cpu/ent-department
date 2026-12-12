@@ -696,10 +696,8 @@ function rollover(force) {
         if (x.section === 'new') {
           var doa = parseDate_(x.cells[C.DOA - 1]);
           if (doa && doa < todayD) { next = x; break; }
-        } else if ((x.section === 'ops' || x.section === 'wafd') && opDoneOf_(x.cells, m)) {
-          var od = parseDate_(opDoneOf_(x.cells, m));
-          if (od && od < todayD) { next = x; break; }
         }
+        // Operated cases (ops / wafd) stay in their section until discharge (Dr. Abood, 12/12/2026).
       }
       if (!next) break;
       moveRow_(next.id, 'dept');
