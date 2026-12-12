@@ -18,12 +18,13 @@ function showCrash(msg) {
   try {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font:13px/1.5 monospace;direction:ltr;white-space:pre-wrap;max-height:45vh;overflow:auto';
-    d.textContent = 'App error (send a screenshot):\n' + msg;
+    d.textContent = 'App error (send a screenshot, tap to close):\n' + msg;
+    d.onclick = () => d.remove();
     document.body.appendChild(d);
   } catch (e) {}
 }
 window.addEventListener('error', (e) => showCrash((e.message || '') + (e.error && e.error.stack ? '\n' + e.error.stack : '')));
-window.addEventListener('unhandledrejection', (e) => showCrash('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.shown) { e.preventDefault(); return; } showCrash('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
 
 /* ------------------------------------------------------------ constants */
 // INPATIENT column indexes (0-based)
@@ -100,7 +101,7 @@ function firstDateIn(text) { const m = String(text || '').match(/(\d{1,2})\/(\d{
 function mainPlan(p) { const l = String(p || '').split('\n'); const m = l.find(x => /^MAIN PLAN:/i.test(x)); return m ? m.replace(/^MAIN PLAN:\s*/i, '') : (l[0] || ''); }
 function planUpdates(p) { return String(p || '').split('\n').filter(x => x && !/^MAIN PLAN:/i.test(x)); }
 function notesOf(k) { return String(k || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); }
-function toast(msg, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2600); }
+function toast(msg, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t); if (err) t.onclick = () => t.remove(); setTimeout(() => t.remove(), err ? 9000 : 2600); }
 
 const GAS = !!(window.google && google.script && google.script.run);
 function post(body) {
@@ -175,7 +176,7 @@ setInterval(() => { if (queueGet().length) flushQueue(); }, 20000);
 async function run(btn, fn) {
   const old = btn && btn.innerHTML;
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin" style="width:18px;height:18px;margin:0;border-width:2px"></span>'; }
-  try { return await fn(); } catch (e) { toast(e.message, true); throw e; } finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+  try { return await fn(); } catch (e) { toast(e.message, true); if (e && typeof e === 'object') e.shown = true; throw e; } finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
 }
 
 /* ------------------------------------------------------ patient helpers */
@@ -428,7 +429,8 @@ async function viewPatient(id, tab) {
     body = `<div class="card blk"><table class="fieldtbl">${IN_LABELS.map((l, i) => `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>`).join('')}</table>
       <button class="btn b-ghost" style="width:100%;margin-top:12px" id="editAll">✎ تعديل البيانات</button>
       <div class="two" style="margin-top:8px"><select class="inp" id="moveTo">${Object.entries(SECTION_NAMES).map(([k, v]) => `<option value="${k}" ${k === p.section ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <button class="btn b-soft" id="moveBtn">نقل للقسم</button></div></div>`;
+      <button class="btn b-soft" id="moveBtn">نقل للقسم</button></div>
+      <div id="moveOpW" class="hide" style="margin-top:8px">${field('تاريخ العملية', 'moveOp', { type: 'date', req: true, value: dmyToIso((p.meta && p.meta.opPlanned && p.meta.opPlanned.date) || '') })}</div></div>`;
   }
   const html = `<div class="phead"><a class="back" href="#ward" style="color:#fff">‹ المرضى</a>
       <div class="row" style="margin-top:10px;align-items:flex-start"><div class="av" style="background:${AV_COLORS[g]};width:52px;height:52px;font-size:20px;border:2px solid rgba(255,255,255,.3)">${esc(initial(c[K.NAME]))}</div>
@@ -448,7 +450,12 @@ async function viewPatient(id, tab) {
   if ($('#editPlan')) $('#editPlan').onclick = () => planSheet(p);
   if ($('#addInv')) $('#addInv').onclick = () => invSheet(p);
   if ($('#editAll')) $('#editAll').onclick = () => editSheet(p);
-  if ($('#moveBtn')) $('#moveBtn').onclick = async e => { const to = $('#moveTo').value; if (to === p.section) return; await run(e.currentTarget, () => api('moveSection', { id: p.id, to })); toast('انتقل'); await loadWard(true); viewPatient(p.id, 'all'); };
+  if ($('#moveTo')) { const sync = () => $('#moveOpW').classList.toggle('hide', !['ops', 'wafd'].includes($('#moveTo').value) || $('#moveTo').value === p.section); $('#moveTo').onchange = sync; sync(); }
+  if ($('#moveBtn')) $('#moveBtn').onclick = async e => {
+    const to = $('#moveTo').value; if (to === p.section) { toast('المريض أصلاً بهاد القسم'); return; }
+    let opDate = '';
+    if (['ops', 'wafd'].includes(to)) { if (!needAll([['moveOp', 'حط تاريخ العملية']])) return; opDate = isoToDmy(val('moveOp')); }
+    await run(e.currentTarget, () => api('moveSection', { id: p.id, to, opDate })); toast('انتقل'); await loadWard(true); viewPatient(p.id, 'all'); };
   if ($('#imgIn')) $('#imgIn').onchange = e => uploadFlow(e.target.files[0], p, () => viewPatient(p.id, 'img'));
   bindThumbs();
   bindTasks(p);
@@ -846,11 +853,35 @@ function viewAdmit() {
     if (st === 2) req = [['a_dx', 'اختار التشخيص من القائمة المعتمدة'], ['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
     if (!needAll(req)) { const m = $('#a_miss'); const T = x => window.ENT_I18N ? ENT_I18N.tr(x) : x; const en = window.ENT_I18N && ENT_I18N.lang() === 'en';
       m.textContent = T('ناقص:') + ' ' + req.filter(([id]) => !val(id)).map(r => T(r[1].replace(/ إجباري[ة]?|لازم |اكتب /g, ''))).join(en ? ', ' : '، '); m.classList.remove('hide'); return; }
+    if (st === 1) {
+      const bad = admitFormatErrors(d);
+      bad.forEach(([id, msg]) => { const el = document.getElementById(id), er = document.getElementById(id + '_e'); if (el) el.classList.add('err'); if (er) { er.textContent = msg; er.classList.remove('hide'); } });
+      if (bad.length) { const m = $('#a_miss'); m.textContent = bad.map(b => b[1]).join(' · '); m.classList.remove('hide'); return; }
+      if (S.ward && S.ward.patients.some(p => (d.nid && String(p.cells[K.ID]).replace(/\D/g, '') === d.nid.replace(/\D/g, '')) || norm(p.cells[0]) === norm(d.name))) {
+        const m = $('#a_miss'); m.textContent = 'هاد المريض موجود بالقسم أصلاً. افتح ملفه بدل ما تدخله مرة تانية.'; m.classList.remove('hide'); return;
+      }
+    }
     if (st < 3) { ADM.step++; viewAdmit(); window.scrollTo(0, 0); return; }
     const r = await run(e.currentTarget, () => api('admit', Object.assign({}, d, { section: d.section || 'new' })));
     ADM.step = 1; ADM.d = {};
     toast('انضاف المريض'); await loadWard(true); location.hash = '#p/' + r.id;
   };
+}
+/** Same checks as the server (admit_): ID 9 digits, mobile 9-10 digits, dates in order. */
+function nidOk(v) { return /^\d{9}$/.test(String(v || '').replace(/[\s-]/g, '')); }
+function mobileOk(v) {
+  const parts = String(v || '').split(/[\/,،;]|\s{2,}| - /).map(x => x.replace(/[\s-]/g, '').replace(/^(\+|00)?97[02]/, '0')).filter(Boolean);
+  return parts.length > 0 && parts.every(x => /^\d{9,10}$/.test(x));
+}
+function admitFormatErrors(d) {
+  const out = [], t = pd(todayStr());
+  if (d.nid && !nidOk(d.nid)) out.push(['a_nid', 'رقم الهوية لازم يكون 9 أرقام']);
+  if (d.mobile && !mobileOk(d.mobile)) out.push(['a_mobile', 'رقم الجوال لازم يكون 10 أرقام (مثلاً 0599123456)، ولو أكتر من رقم افصل بينهم بـ /']);
+  if (d.age && !/^\d{1,3}(\.\d)?\s*(y|yr|yrs|years?|m|mo|months?|d|days?|سنة|سنوات|شهر|شهور|أشهر|يوم|أيام)?$/i.test(String(d.age).trim())) out.push(['a_age', 'العمر رقم (ولو طفل اكتب مثلاً 8 months)']);
+  const doa = pd(d.doa), op = pd(d.opDate);
+  if (doa && t && doa > t) out.push(['a_doa', 'تاريخ الدخول ما بصير يكون بالمستقبل']);
+  if (op && doa && op < doa) out.push(['a_opdate', 'تاريخ العملية قبل تاريخ الدخول']);
+  return out;
 }
 async function checkPrevious(name, nid) {
   const box = $('#a_prev'); if (!box || !name || name.length < 5) return;

@@ -119,11 +119,42 @@ function handle_(body) {
     if (!user) return { ok: false, error: 'auth' };
     var fn = API[req.action];
     if (!fn) return { ok: false, error: 'unknown action' };
+    // the same save sent twice within 2 minutes (double tap, retry after a slow network) is done only once
+    var dk = null, cache = null;
+    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup)$/.test(req.action)) {
+      try {
+        cache = CacheService.getScriptCache();
+        dk = 'rq_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, user.id + '|' + req.action + '|' + JSON.stringify(req.data || {}))).slice(0, 40);
+        var prev = cache.get(dk);
+        if (prev) return JSON.parse(prev);
+      } catch (e) { dk = null; }
+    }
     var out = fn(req.data || {}, user);
-    return { ok: true, data: out, me: { id: user.id, name: user.name, role: user.role } };
+    var res = { ok: true, data: out, me: { id: user.id, name: user.name, role: user.role } };
+    if (dk) { try { var js = JSON.stringify(res); if (js.length < 90000) cache.put(dk, js, 120); } catch (e) {} }
+    return res;
   } catch (err) {
-    return { ok: false, error: String(err && err.message || err) };
+    var raw = String(err && err.message || err);
+    if (raw !== 'NEEDS_OPERATION' && !/[\u0600-\u06FF]/.test(raw)) {
+      try { sheet_(CFG.LOG).appendRow([now_(), user ? user.name : '', 'error', req.action || '', raw.slice(0, 500)]); } catch (e) {}
+    }
+    return { ok: false, error: friendlyError_(raw) };
   }
+}
+
+/** Turn Google's technical errors into a clear Arabic message for the resident. */
+function friendlyError_(raw) {
+  if (raw === 'NEEDS_OPERATION' || raw === 'auth' || /[\u0600-\u06FF]/.test(raw)) return raw;
+  var m;
+  if ((m = /cell ([A-Z]+)\d+ violates the data validation/i.exec(raw)))
+    return 'الشيت رفض قيمة بعمود ' + m[1] + ' (مش من القائمة المسموحة). حدّث الصفحة وابعت صورة للدكتور عبود.';
+  if (/lock|timed out waiting|Lock timeout/i.test(raw)) return 'في حدا تاني بيحفظ بنفس اللحظة. استنى ثواني وجرب كمان مرة.';
+  if (/too many times|quota|rate limit|Service unavailable|Service error|backend error|internal error|try again/i.test(raw))
+    return 'جوجل مشغول هلأ. استنى دقيقة، حدّث الصفحة وشوف إذا انحفظ قبل ما تعيد.';
+  if (/exceeded maximum execution time/i.test(raw)) return 'العملية طوّلت كتير. حدّث الصفحة وتأكد إذا انحفظت قبل ما تعيدها.';
+  if (/protected/i.test(raw)) return 'هاد الجزء من الشيت محمي وما بنقدر نكتب عليه. احكي مع الدكتور عبود.';
+  if (/out of bounds|range not found|row .* out of|Those rows are out of bounds/i.test(raw)) return 'الشيت تغيّر وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.';
+  return 'صار خطأ. حدّث الصفحة وشوف إذا انحفظ قبل ما تعيد، وإذا تكرر ابعت صورة: ' + raw.slice(0, 160);
 }
 
 var API = {
@@ -315,9 +346,16 @@ function admit_(d, u) {
   if (!dxCoded_(d.dx)) throw new Error('اختار التشخيص من القائمة المعتمدة (ICD-10)');
   var section = d.section || 'new';
   if (section === 'ops' || section === 'wafd') req_(d.opDate, 'تاريخ العملية');
-  var doa = d.doa || today_();
+  checkIdMobile_(d.nid, d.mobile);
+  var doa = d.doa || today_(), doaT = parseDate_(doa);
+  if (!doaT) throw new Error('تاريخ الدخول مش مفهوم');
+  if (doaT > parseDate_(today_())) throw new Error('تاريخ الدخول ما بصير يكون بالمستقبل');
+  if (d.opDate) { var opT = parseDate_(d.opDate); if (!opT) throw new Error('تاريخ العملية مش مفهوم'); if (opT < doaT) throw new Error('تاريخ العملية قبل تاريخ الدخول'); }
   var data = readInpatient_(), sh = data.sh;
-  var target = insertRowIn_(sh, data.rows, section);
+  var nidN = String(d.nid).replace(/\D/g, ''), nameN = norm_(d.name);
+  var dup = data.rows.filter(function (x) { return x.type === 'patient' && (String(x.cells[C.ID - 1]).replace(/\D/g, '') === nidN || norm_(x.cells[0]) === nameN); })[0];
+  if (dup) throw new Error('المريض موجود بالقسم أصلاً (' + dup.cells[0] + '). افتح ملفه بدل ما تدخله مرة تانية.');
+  var target = insertRowIn_(sh, data.rows, section, d.opDate);
   var id = newId_();
   var row = new Array(IN_COLS).fill('');
   row[C.NAME - 1] = d.name.trim();
@@ -340,6 +378,7 @@ function admit_(d, u) {
   row[C.CULTURE - 1] = d.culture || '';
   row[C.NOTES - 1] = d.notes || '';
   row[C.APPID - 1] = id;
+  fitValidation_(sh, target, row);
   sh.getRange(target, 1, 1, IN_COLS).setNumberFormat('@').setValues([row]);
   setPlanRich_(sh.getRange(target, C.PLAN), d.plan, []);
   styleRow_(sh, target);
@@ -352,15 +391,46 @@ function admit_(d, u) {
   return { id: id };
 }
 
-/** Inserts an empty row at the end of a section; removes its placeholder. Returns the sheet row number. */
-function insertRowIn_(sh, rows, section) {
-  var hdr = null, last = null, placeholder = null, next = null;
+function checkIdMobile_(nid, mobile) {
+  if (nid != null && !/^\d{9}$/.test(String(nid).replace(/[\s-]/g, ''))) throw new Error('رقم الهوية لازم يكون 9 أرقام');
+  if (mobile != null) {
+    var parts = String(mobile).split(/[\/,،;]|\s{2,}| - /).map(function (x) { return x.replace(/[\s-]/g, '').replace(/^(\+|00)?97[02]/, '0'); }).filter(String);
+    if (!parts.length || parts.some(function (x) { return !/^\d{9,10}$/.test(x); })) throw new Error('رقم الجوال لازم يكون 10 أرقام (مثلاً 0599123456)، ولو أكتر من رقم افصل بينهم بـ /');
+  }
+}
+
+var AR_DAYS_ = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function subTitle_(date) { var t = parseDate_(date); return 'عمليات ' + AR_DAYS_[new Date(t).getDay()] + ' ' + shortDate_(date); }
+function sameDM_(a, b) { var x = String(a || '').match(/(\d{1,2})\/(\d{1,2})/), y = String(b || '').match(/(\d{1,2})\/(\d{1,2})/); return !!(x && y && +x[1] === +y[1] && +x[2] === +y[2]); }
+
+/** Inserts an empty row at the end of a section; removes its placeholder. Returns the sheet row number.
+    For operation sections that use day sub-headers ("عمليات السبت 12/12"), the row goes under the sub-header
+    of the operation date; a missing sub-header is created in date order. */
+function insertRowIn_(sh, rows, section, opDate) {
+  var hdr = null, last = null, placeholder = null, next = null, subs = [];
   for (var i = 0; i < rows.length; i++) {
     var x = rows[i];
     if (x.type === 'header') { if (hdr && !next) next = x.row; if (x.section === section) hdr = x; continue; }
-    if (hdr && !next && x.section === section) { if (x.type === 'empty') placeholder = x.row; else last = x.row; }
+    if (hdr && !next && x.section === section) {
+      if (x.type === 'empty') placeholder = x.row;
+      else { last = x.row; if (x.type === 'sub') subs.push({ row: x.row, title: x.title, date: x.date, end: x.row }); else if (subs.length) subs[subs.length - 1].end = x.row; }
+    }
   }
   if (!hdr) throw new Error('القسم مش موجود بالشيت: ' + section);
+  if (opDate && parseDate_(opDate) && (section === 'wafd' || (section === 'ops' && subs.length))) {
+    var hit = subs.filter(function (b) { return sameDM_(b.date, opDate); })[0];
+    if (hit) { sh.insertRowAfter(hit.end); return hit.end + 1; }
+    // new day sub-header, placed before the first later day (or at the end of the section)
+    var od = parseDate_(opDate), yr = String(opDate).match(/\d{4}/)[0];
+    var later = subs.filter(function (b) { var bd = parseDate_(b.date + (/\/\d{4}$/.test(b.date) ? '' : '/' + yr)); return bd && bd > od; })[0];
+    var at = later ? later.row - 1 : (last || hdr.row);
+    sh.insertRowsAfter(at, 2);
+    sh.getRange(at + 1, 1, 1, 25).setBackground('#d9ead3').setFontColor('#000000').setFontWeight('bold').setFontSize(10);
+    sh.getRange(at + 1, 1).setValue(subTitle_(opDate));
+    var tgt = at + 2;
+    if (placeholder) { var pp = placeholder >= tgt ? placeholder + 2 : placeholder; sh.deleteRow(pp); if (pp < tgt) tgt--; }
+    return tgt;
+  }
   var after = last || hdr.row;
   sh.insertRowAfter(after);
   var target = after + 1;
@@ -403,7 +473,9 @@ function edit_(d, u) {
     if (k === 'meds') v = medsText_(v);
     if ((k === 'name' || k === 'dx' || k === 'age' || k === 'ward') && !String(v).trim()) throw new Error('هذا الحقل إجباري');
     if (k === 'dx' && !dxCoded_(v)) throw new Error('اختار التشخيص من القائمة المعتمدة (ICD-10)');
-    f.sh.getRange(f.row, col).setValue(v);
+    if (k === 'nid' && String(v).trim()) checkIdMobile_(v, null);
+    if (k === 'mobile' && String(v).trim()) checkIdMobile_(null, v);
+    setFit_(f.sh, f.row, col, v);
     changes.push(k);
   });
   if (d.meta) { var m = metaGet_(d.id); Object.keys(d.meta).forEach(function (k) { m[k] = d.meta[k]; }); metaSet_(d.id, m); changes.push('meta'); }
@@ -416,6 +488,7 @@ function edit_(d, u) {
 function note_(d, u) {
   req_(d.text, 'الملاحظة');
   var date = d.date || today_();
+  if (parseDate_(date) && parseDate_(date) > parseDate_(today_())) throw new Error('تاريخ الملاحظة ما بصير يكون بالمستقبل');
   var f = findRow_(d.id);
   var cell = f.sh.getRange(f.row, C.PROGRESS);
   var old = cell.getDisplayValue();
@@ -516,6 +589,7 @@ function operation_(d, u) {
     appendPlan_(pcell, shortDate_(cd) + ': ' + (nd ? 'Postponed (' + d.reason.trim() + '); rescheduled to ' + shortDate_(nd) + '.' : 'Operation not done (' + d.reason.trim() + ').'));
     m.opCancelled = { date: cd, reason: d.reason, newDate: nd, by: u.name };
     metaSet_(d.id, m);
+    if (nd && (f.section === 'wafd' || f.section === 'ops')) { try { moveRow_(d.id, f.section, longDate_(nd)); } catch (e) { log_(u, 'move after postpone failed', f.name, String(e)); } }
     log_(u, 'operation cancelled', f.name, d.reason + (nd ? ' -> ' + nd : ''));
     return true;
   }
@@ -550,18 +624,19 @@ function operation_(d, u) {
   m.biopsyAnswered = true;
   delete m.opCancelled;
   metaSet_(d.id, m);
-  if (m.waitlistRow || f.section === 'wafd' || f.section === 'ops') { try { markWaitlistDone_(f.cells, d.date, m.waitlistRow); } catch (e) { log_(u, 'waitlist mark failed', f.name, String(e)); } }
+  if (m.waitlistRow || f.section === 'wafd' || f.section === 'ops') { try { markWaitlistDone_(f.cells, d.date, m.waitlistRow, f.section === 'wafd' ? d.surgeon : 'القسم'); } catch (e) { log_(u, 'waitlist mark failed', f.name, String(e)); } }
   log_(u, 'operation', f.name, line);
   return true;
 }
 
-function markWaitlistDone_(cells, date, rowHint) {
+function markWaitlistDone_(cells, date, rowHint, who) {
   var sh = SpreadsheetApp.openById(CFG.WAITLIST_ID).getSheetByName('Form Responses 1');
   var vals = sh.getDataRange().getDisplayValues();
   var name = norm_(cells[C.NAME - 1]), nid = String(cells[C.ID - 1]).replace(/\D/g, '');
   var hit = -1;
   for (var i = vals.length - 1; i >= 1; i--) {
-    if (rowHint && i + 1 === Number(rowHint)) { hit = i; break; }
+    var idOk0 = nid && nid.length >= 6 && String(vals[i][3]).replace(/\D/g, '') === nid;
+    if (rowHint && i + 1 === Number(rowHint) && (idOk0 || norm_(vals[i][1]) === name)) { hit = i; break; }
     var idOk = nid && nid.length >= 6 && String(vals[i][3]).replace(/\D/g, '') === nid;
     if (idOk || (name && norm_(vals[i][1]) === name)) { if (String(vals[i][10]).toLowerCase() !== 'done') { hit = i; break; } }
   }
@@ -569,6 +644,8 @@ function markWaitlistDone_(cells, date, rowHint) {
   var p = String(date).split('/');   // the waitlist reads dates as M/D/Y
   sh.getRange(hit + 1, 11).setValue('Done');
   sh.getRange(hit + 1, 12).setValue(p.length === 3 ? p[1] + '/' + p[0] + '/' + p[2] : date);
+  var mNote = 'Operated ' + shortDate_(date) + ' - ' + (who || 'القسم'), mOld = String(vals[hit][12] || '');
+  if (mOld.indexOf(mNote) < 0) sh.getRange(hit + 1, 13).setValue(mOld ? mOld + ' / ' + mNote : mNote);
   return true;
 }
 
@@ -668,23 +745,27 @@ var WARD_ALIASES_ = [
   [/msf|أطباء بلا حدود/i, 'MSF'], [/باطن.*(أ|a)\b|medical a/i, 'MEDICAL A'], [/باطن.*(ب|b)\b|medical b/i, 'MEDICAL B'],
   [/نسا|female surg|fsw/i, 'FSW'], [/رجال|male surg|msw|جراحة/i, 'MSW']
 ];
-function fitValidation_(db, row, out) {
+function fitValidation_(db, row, out, col0) {
+  col0 = col0 || 1;
   var rules;
-  try { rules = db.getRange(row, 1, 1, out.length).getDataValidations()[0]; } catch (e) { return; }
+  try { rules = db.getRange(row, col0, 1, out.length).getDataValidations()[0]; } catch (e) { return out; }
   for (var i = 0; i < out.length; i++) {
     var r = rules[i], val = String(out[i] == null ? '' : out[i]).trim();
     if (!r || !val) continue;
-    var type = r.getCriteriaType(), args = r.getCriteriaValues();
-    if (type !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) { db.getRange(row, i + 1).clearDataValidations(); continue; }
+    var type = r.getCriteriaType(), args = r.getCriteriaValues(), colN = col0 + i;
+    if (type !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) { db.getRange(row, colN).clearDataValidations(); continue; }
     var list = (args[0] || []).map(String);
     var hit = list.filter(function (x) { return x.trim().toLowerCase() === val.toLowerCase(); })[0];
-    if (!hit && i === D.GENDER - 1) hit = list.filter(function (x) { return x.charAt(0).toLowerCase() === val.charAt(0).toLowerCase() || (/ذكر/.test(val) && /^m/i.test(x)) || (/أنث|انث/.test(val) && /^f/i.test(x)); })[0];
-    if (!hit && i === D.WARD - 1) {
+    if (!hit && colN === D.GENDER) hit = list.filter(function (x) { return x.charAt(0).toLowerCase() === val.charAt(0).toLowerCase() || (/ذكر/.test(val) && /^m/i.test(x)) || (/أنث|انث/.test(val) && /^f/i.test(x)); })[0];
+    if (!hit && colN === D.WARD) {
       for (var k = 0; k < WARD_ALIASES_.length && !hit; k++) if (WARD_ALIASES_[k][0].test(val) && list.indexOf(WARD_ALIASES_[k][1]) >= 0) hit = WARD_ALIASES_[k][1];
     }
-    if (hit) out[i] = hit; else db.getRange(row, i + 1).clearDataValidations();
+    if (hit) out[i] = hit; else db.getRange(row, colN).clearDataValidations();
   }
+  return out;
 }
+/** setValue that first fits the cell's dropdown rule (see fitValidation_). */
+function setFit_(sh, row, col, v) { var a = fitValidation_(sh, row, [v], col); sh.getRange(row, col).setValue(a[0]); return a[0]; }
 
 /* --------------------------------------------- archive safety: backup + integrity check */
 function backupSheet_() {
@@ -722,7 +803,8 @@ function archiveIntegrity_() {
     var got = db.getRange(r, 1, 1, DB_COLS).getDisplayValues()[0], put = got.slice(), changed = [];
     for (var i = 0; i < DB_COLS; i++) if (String(out[i] || '').trim() && !String(got[i] || '').trim()) { put[i] = out[i]; changed.push(colLetter_(i + 1)); }
     if (changed.length) {
-      db.getRange(r, 1, 1, DB_COLS).setNumberFormat('@').setValues([put]);
+      fitValidation_(db, r, put);
+      try { db.getRange(r, 1, 1, DB_COLS).setNumberFormat('@').setValues([put]); } catch (e) { return; }
       fixed.push(b[2] + ' (row ' + r + ': ' + changed.join(',') + ')');
     }
   });
@@ -781,16 +863,24 @@ function previousAdmissions_(name, nid, skipRow) {
 function moveSection_(d, u) {
   var f = findRow_(d.id);
   if (!SECTIONS.some(function (s) { return s.key === d.to; })) throw new Error('bad section');
-  moveRow_(d.id, d.to);
+  var mm = metaGet_(d.id);
+  if ((d.to === 'ops' || d.to === 'wafd') && d.opDate) { mm.opPlanned = { date: longDate_(d.opDate), name: (mm.opPlanned && mm.opPlanned.name) || '' }; metaSet_(d.id, mm); }
+  moveRow_(d.id, d.to, d.opDate || (mm.opPlanned && mm.opPlanned.date));
   log_(u, 'move', f.name, f.section + ' -> ' + d.to);
   return true;
 }
 
-function moveRow_(id, to) {
+function moveRow_(id, to, opDate) {
   var data = readInpatient_(), sh = data.sh;
   var from = data.rows.filter(function (x) { return x.id === id; })[0];
-  if (!from || from.section === to) return;
-  var target = insertRowIn_(sh, data.rows, to);        // empty row at end of target section
+  if (!from) return;
+  if (from.section === to) {
+    if (!opDate || !parseDate_(opDate)) return;
+    if (from.sub && sameDM_(dateInText_(from.sub), opDate)) return;
+    var hasSubs = data.rows.some(function (x) { return x.type === 'sub' && x.section === to; });
+    if (!from.sub && !hasSubs && to !== 'wafd') return;
+  }
+  var target = insertRowIn_(sh, data.rows, to, opDate);  // empty row in the target section (under its day sub-header)
   var ids = sh.getRange(1, C.APPID, sh.getLastRow(), 1).getValues();
   var src = -1;
   for (var i = 0; i < ids.length; i++) if (ids[i][0] === id) { src = i + 1; break; }
@@ -798,6 +888,7 @@ function moveRow_(id, to) {
   sh.getRange(src, 1, 1, sh.getMaxColumns()).copyTo(sh.getRange(target, 1, 1, sh.getMaxColumns()));
   sh.deleteRow(src);
   restorePlaceholder_(from.section);
+  cleanEmptySubHeaders_();
 }
 
 /** After the morning meeting: new admissions -> department cases; operated cases -> department cases. */
@@ -879,7 +970,7 @@ function biopsyResult_(d, u) {
   if (!d.result && !d.imageId) throw new Error('اكتب النتيجة أو ارفق صورتها');
   var sh = sheet_(CFG.BX), r = Number(d.row);
   var cur = sh.getRange(r, 1, 1, BX_COLS).getDisplayValues()[0];
-  if (d.name && norm_(cur[0]) !== norm_(d.name)) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
+  if (!cur[0] || norm_(cur[0]) !== norm_(d.name || '')) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
   var date = longDate_(d.date || today_());
   sh.getRange(r, B.STATUS).setValue('Result received');
   sh.getRange(r, B.RESULT).setValue(d.result || 'See attached image');
@@ -927,7 +1018,7 @@ function dbEdit_(d, u) {
   if (norm_(cur[0]) !== norm_(d.name)) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
   var key = cur[D.APPID - 1];
   if (!key) { key = newId_(); sh.getRange(r, D.APPID).setValue(key); }
-  Object.keys(d.fields || {}).forEach(function (k) { if (DB_EDITABLE[k]) sh.getRange(r, DB_EDITABLE[k]).setValue(d.fields[k]); });
+  Object.keys(d.fields || {}).forEach(function (k) { if (DB_EDITABLE[k]) setFit_(sh, r, DB_EDITABLE[k], d.fields[k]); });
   log_(u, 'db edit', cur[0], Object.keys(d.fields || {}).join(', '));
   return { key: key };
 }

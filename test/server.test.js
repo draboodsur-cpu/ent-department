@@ -57,8 +57,9 @@ t('note prepended + rich text styles', () => {
   const sh = g.__books[SID].sheets['INPATIENT']; const r = IN().findIndex(r => r[0] === 'طارق سمير') + 1;
   assert(sh.data[r - 1][10].startsWith('11/12/2026  1st day of admission'));
   assert(/\n11\/12: Remove packs tomorrow$/.test(sh.data[r - 1][11]));
-  call('note', { id: a1.id, date: '12/12/2026', text: '2nd day.' });
-  const k = sh.data[r - 1][10]; assert(k.startsWith('12/12/2026  2nd day.\n\n11/12/2026  1st'));
+  t('note refuses a future date', () => assert(/المستقبل/.test(fail('note', { id: a1.id, date: '12/12/2026', text: 'x' }))));
+  call('note', { id: a1.id, date: '11/12/2026', text: '2nd day.' });
+  const k = sh.data[r - 1][10]; assert(k.startsWith('11/12/2026  2nd day.\n\n11/12/2026  1st'));
   assert(sh.rich[r + ',11'].styles.length >= 3);
 });
 
@@ -110,7 +111,7 @@ t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
   const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db[D1.dbRow - 1];
   assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]');
   assert.equal(r[23], '11/12/2026'); assert.equal(r[26], 'Improved'); assert.equal(r[27], 'Epistaxis'); assert.equal(r[29], 'No');
-  assert(r[20].startsWith('12/12/2026  2nd day.')); assert(r[19].includes('Medications:\n- Tranexamic acid'));
+  assert(r[20].startsWith('11/12/2026  2nd day.')); assert(r[19].includes('Medications:\n- Tranexamic acid'));
   assert(!names().includes('طارق سمير'));
 });
 const prev = call('discharge', { id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9 | ICD-9 471.9]' });
@@ -182,5 +183,39 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   });
   t('op date before admission rejected', () => assert.match(g.call('operation', { id: rana.id, procedures: ['Bilateral FESS'], date: '11/11/2026', surgeon: 'Dr. X', biopsy: false }, T).error, /قبل تاريخ الدخول/));
   t('op date in future rejected', () => assert.match(g.call('operation', { id: rana.id, procedures: ['Bilateral FESS'], date: '20/12/2026', surgeon: 'Dr. X', biopsy: false }, T).error, /بالمستقبل/));
+}
+
+// ---- resident scenarios (12/12 evening audit)
+{
+  const nm = () => names();
+  t('postponed wafd case moves under its new day sub-header', () => {
+    const i = nm().indexOf('عمليات الثلاثاء 15/12'); assert(i > 0, 'sub created'); assert.equal(nm()[i + 1], 'رنا يوسف عابد');
+  });
+  const base = { age: '30', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', meds: 'Acamol', ward: 'جراحة ميداني', plan: 'FESS', section: 'wafd' };
+  const inSh = g.__books[SID].sheets['INPATIENT'];
+  inSh.colRules = { 5: ['MALE', 'FEMALE'], 6: ['MSW', 'FSW', 'FIELD HOSP', 'MEDICAL A', 'MEDICAL B', 'ICU CENTRAL', 'ICU INTERMEDIATE', 'MSF'] };
+  const w1 = call('admit', Object.assign({}, base, { name: 'سامي وليد حسن', gender: 'Male', nid: '401234567', mobile: '0599111222 / 0567111222', opDate: '13/12/2026', opName: 'FESS' }));
+  t('new wafd day sub-header created in date order', () => {
+    const a = nm().indexOf('عمليات الأحد 13/12'), b = nm().indexOf('عمليات الثلاثاء 15/12');
+    assert(a > 0 && a < b); assert.equal(nm()[a + 1], 'سامي وليد حسن');
+  });
+  t('admission fits INPATIENT dropdowns (MALE, FIELD HOSP)', () => { const r = IN().find(r => r[0] === 'سامي وليد حسن'); assert.equal(r[4], 'MALE'); assert.equal(r[5], 'FIELD HOSP'); });
+  call('admit', Object.assign({}, base, { name: 'هالة سمير', nid: '401234568', mobile: '0599111223', opDate: '13/12/2026', opName: 'FESS' }));
+  t('second case same day goes under the same sub-header', () => { const a = nm().indexOf('عمليات الأحد 13/12'); assert.deepEqual(nm().slice(a + 1, a + 3), ['سامي وليد حسن', 'هالة سمير']); });
+  t('same patient cannot be admitted twice', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'سامي  وليد حسن', nid: '401234567', mobile: '0599111222', opDate: '13/12/2026' }), T).error, /موجود بالقسم/));
+  t('ID must be 9 digits', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '12345', mobile: '0599111222', opDate: '13/12/2026' }), T).error, /9 أرقام/));
+  t('mobile must be a phone number', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '402222222', mobile: 'لا يوجد', opDate: '13/12/2026' }), T).error, /الجوال/));
+  t('admission date cannot be in the future', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '402222222', mobile: '0599111222', doa: '20/12/2026', opDate: '21/12/2026' }), T).error, /المستقبل/));
+  t('op date before admission refused at admit', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '402222222', mobile: '0599111222', doa: '12/12/2026', opDate: '10/12/2026' }), T).error, /قبل تاريخ الدخول/));
+  const rowOf = () => IN().find(r => r[0] === 'سامي وليد حسن');
+  call('note', { id: w1.id, text: 'Same note twice.' }); call('note', { id: w1.id, text: 'Same note twice.' });
+  t('double tap saves a note once', () => assert.equal(rowOf()[10].split('Same note twice.').length - 1, 1));
+  t('edit gender fits dropdown', () => { call('edit', { id: w1.id, fields: { gender: 'female' } }); assert.equal(rowOf()[4], 'FEMALE'); });
+  t('edit refuses a bad ID', () => assert.match(g.call('edit', { id: w1.id, fields: { nid: '12' } }, T).error, /9 أرقام/));
+  t('technical errors become clear Arabic', () => {
+    assert.match(g.friendlyError_('Lock timeout: another process was holding the lock for too long.'), /بنفس اللحظة/);
+    assert.match(g.friendlyError_('The data you entered in cell E940 violates the data validation rules set on this cell.'), /عمود E/);
+    assert.match(g.friendlyError_('Service invoked too many times for one day'), /جوجل مشغول/);
+  });
 }
 console.log(`\n${n} tests passed`);
