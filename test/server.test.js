@@ -256,4 +256,27 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('remove finds the patient even after rows shifted', () => { const r = wl()[row() - 1]; assert.equal(r[10], 'Refused'); assert.equal(wl()[1][10], ''); });
   t('refused patient no longer shows on the waitlist', () => assert(!call('waitlist').some(w => w.name === 'شام أحمد ماجد' && w.status !== 'closed')));
 }
+
+{
+  g.__setNow(new Date('2026-12-12T18:00:00Z'));   // Saturday evening 12/12
+  const rep = call('syncWafd', {});
+  const wl = g.__books[WID].sheets['Form Responses 1'].data;
+  t('وفد sync: tomorrow\'s case is put under its day in INPATIENT, flagged incomplete', () => {
+    const i = names().indexOf('عمليات الأحد 13/12'); assert(i > 0); assert(names().slice(i + 1, i + 6).includes('وليد سامي جبر'));
+    const p = call('ward').patients.find(x => x.cells[0] === 'وليد سامي جبر'); assert(p.meta.autoAdded); assert.equal(p.cells[7], '411111111'); assert.match(p.cells[11], /^MAIN PLAN: FESS 13\/12 \(Dr\. Shihab\)/);
+  });
+  t('وفد sync: a case 8 days away is not put in INPATIENT yet but is on the waitlist', () => {
+    assert(!names().includes('منى عادل'));
+    const r = wl.find(r => r[1] === 'منى عادل'); assert.equal(r[11], '12/20/2026'); assert.match(r[12], /✔ Scheduled 20\/12 - Dr\. Shihab \(وفد\)/);
+  });
+  t('وفد sync: operated case marked Done on the waitlist', () => { const r = wl.find(r => r[1] === 'علاء محمد درويش'); assert.equal(r[10], 'Done'); });
+  t('وفد sync: a second run changes nothing', () => { const r2 = call('syncWafd', {}); assert.equal(r2.admitted.length + r2.moved.length + r2.waitlist.length + r2.done.length, 0); });
+  // Dr. Zaqout moves وليد to Monday 14/12
+  g.__books['1qyRXYDBbUGDb0pNK8HuHfV-LFnTEM7O65Id8wVgUk2A'].sheets['حالات الوفد'].data[4][1] = '14/12/2026';
+  const r3 = call('syncWafd', {});
+  t('وفد sync: a postponed case moves under its new day', () => {
+    assert.equal(r3.moved.length, 1); const i = names().indexOf('عمليات الاثنين 14/12'); assert(i > 0); assert.equal(names()[i + 1], 'وليد سامي جبر');
+    const r = wl.find(r => r[1] === 'وليد سامي جبر'); assert.equal(r[11], '12/14/2026'); assert.match(r[12], /Rescheduled 13\/12 → 14\/12/);
+  });
+}
 console.log(`\n${n} tests passed`);

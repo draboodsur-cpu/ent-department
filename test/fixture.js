@@ -41,7 +41,14 @@ const WL = [["Timestamp","Patient Name","Patient Age","ID Number","Phone Number"
   ['12/15/2025 15:06:14', 'فادي حليب', '30', '', '0599000000', 'DNS', 'Septorhinoplasty', 'Herzalla', '', '', '', '', ''],
   ['12/17/2025 3:24:50', 'هبة نمر سالم', '22', '409100000', '059', 'Nasal polyps', 'FESS', 'A.hadi', '', '', '', '12/11/2026', '✔ Scheduled 11/12 - Dr. Shihab (وفد)'],
   ['1/2/2026 9:00:00', 'علاء محمد درويش', '35', '', '059', 'CRS', 'FESS', 'A.hadi', '', '', '', '12/11/2026', '(وفد)']];
+const ZH = [['حالات وفد'], ['المصدر'], ['م', 'التاريخ', 'اليوم', 'اسم المريض', 'العمر', 'رقم الجوال', 'رقم الهوية', 'التشخيص', 'العملية', 'ملاحظات', 'تحاليل', 'Difficulty']];
+const ZPLAN = ZH.concat([
+  ['1', '15/12/2026', 'الثلاثاء', 'رنا يوسف عابد', '11', '0599', '', 'Nasal polyps', 'FESS', ''],
+  ['2', '13/12/2026', 'الأحد', 'وليد سامي جبر ⚠', '40', '0599444555', '411111111', 'CRSwNP', 'FESS', 'Hard case', 'INR 1.1'],
+  ['3', '20/12/2026', 'الأحد', 'منى عادل', '30', '0599444556', '411111112', 'DNS', 'Septoplasty', '']]);
+const ZDONE = ZH.concat([['1', '11/12/2026', 'الجمعة', 'علاء محمد درويش', '35', '059', '', 'CRS', 'FESS', '✔ Operated']]);
 module.exports = {
+  '1qyRXYDBbUGDb0pNK8HuHfV-LFnTEM7O65Id8wVgUk2A': { 'حالات الوفد': ZPLAN, 'الحالات المنجزة': ZDONE },
   '1JDBEK-KFGjJabPP5Y7uaOzqPgYiFzhzZWOVhC7GB-jc': { 'INPATIENT': INPATIENT, 'ENT DATABASE': DB, 'PENDING BIOPSY': BX },
   '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc': { 'Form Responses 1': WL },
 };

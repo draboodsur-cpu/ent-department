@@ -196,6 +196,11 @@ function scheduledOpDate(p) {
 }
 function alertsOf(p) {
   const c = p.cells, out = [], t = today(), now = new Date();
+  // added automatically from the وفد list: the residents must complete the admission
+  if (p.meta && p.meta.autoAdded) {
+    const miss = [!c[K.WARD] && 'مكان النوم', !c[K.ID] && 'الهوية', !c[K.MOBILE] && 'الجوال', !dxIsCoded(c[K.DX]) && 'تشخيص معتمد', !c[K.MEDS] && 'العلاج'].filter(Boolean);
+    if (miss.length) out.push({ c: 'p-red', t: 'من قائمة الوفد، ناقص: ' + miss.join('، '), k: 'adm' });
+  }
   const g = groupOf(p);
   // culture sent without result
   const cul = c[K.CULTURE];
@@ -1415,6 +1420,7 @@ async function viewAdmin() {
       <div class="mut" style="font-size:11.5px">آخر دخول: ${esc(u.lastSeen || '—')}</div></div>
       <button class="btn sm b-soft" data-reset="${u.id}">كود جديد</button>${u.id !== S.me.id ? `<button class="btn sm b-ghost" data-act="${u.id}" data-on="${u.active ? 0 : 1}">${u.active ? 'إيقاف' : 'تفعيل'}</button>` : ''}</div>`).join('')}</div>
     <div class="row" style="margin-top:14px;gap:8px"><button class="btn sm b-ghost" id="u_roll">تشغيل نقل الحالات الآن</button><span class="mut" style="font-size:12px">بيصير لحاله كل يوم اجتماع بعد 9:30</span></div>
+    <div class="row" style="margin-top:8px;gap:8px"><button class="btn sm b-ghost" id="u_wafd">مزامنة الوفد الآن</button><span class="mut" style="font-size:12px">من شيت د. زقوت: المواعيد، التأجيل، والحالات المنجزة. بتصير لحالها كل 20 دقيقة</span></div>
     <div class="secH"><b>سجل التعديلات</b><span class="cnt">آخر ${log.length}</span></div>
     <div class="card" style="overflow:hidden">${log.map(l => `<div class="dbrow" style="cursor:default;font-size:12.5px"><div class="grow"><b>${esc(l.user)}</b> · ${esc(l.action)} ${l.patient ? '· ' + esc(l.patient) : ''}<div class="mut ltr" style="font-size:11.5px">${esc(l.details)}</div></div><span class="mut" style="font-size:11px;white-space:nowrap">${esc(l.time)}</span></div>`).join('')}</div></div>`;
   shell('admin', html);
@@ -1424,6 +1430,8 @@ async function viewAdmin() {
   });
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => { if (!confirmInline(b)) return; const u = users.find(x => x.id === b.dataset.reset); const r = await run(b, () => api('userReset', { id: u.id })); showCode(u.name, r.code); });
   document.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { await run(b, () => api('userActive', { id: b.dataset.act, active: b.dataset.on === '1' })); viewAdmin(); });
+  $('#u_wafd').onclick = async e => { const r = await run(e.currentTarget, () => api('syncWafd')); const n = r.admitted.length + r.moved.length + r.waitlist.length + r.done.length;
+    toast(n ? [r.admitted.length && 'انضاف للقسم: ' + r.admitted.join('، '), r.moved.length && 'تأجل: ' + r.moved.join('، '), r.waitlist.length && 'قائمة الانتظار: ' + r.waitlist.length, r.done.length && 'منجزة: ' + r.done.length].filter(Boolean).join(' · ') : 'كل إشي مطابق لشيت د. زقوت'); S.ward = null; S.wl = null; };
   $('#u_roll').onclick = async e => { const r = await run(e.currentTarget, () => api('rollover')); toast(r.moved.length ? 'انتقل: ' + r.moved.length : 'ما في حالات للنقل'); S.ward = null; };
 }
 function showCode(name, code) {

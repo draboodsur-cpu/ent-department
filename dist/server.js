@@ -11,6 +11,8 @@ var ENT = (function () {
 var CFG = {
   SHEET_ID: '1JDBEK-KFGjJabPP5Y7uaOzqPgYiFzhzZWOVhC7GB-jc',
   WAITLIST_ID: '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc',
+  // Dr. Zaqout's read-only sheet: the source of truth for وفد (visiting team) dates and operated cases
+  WAFD_ID: '1qyRXYDBbUGDb0pNK8HuHfV-LFnTEM7O65Id8wVgUk2A', WAFD_TAB: 'حالات الوفد', WAFD_DONE_TAB: 'الحالات المنجزة', WAFD_SURGEON: 'Dr. Shihab',
   TZ: 'Asia/Hebron',
   MEETING_END: '09:30',
   // Days with a morning meeting (1 = Monday ... 7 = Sunday). Every day, Friday included.
@@ -121,7 +123,7 @@ function handle_(body) {
     if (!fn) return { ok: false, error: 'unknown action' };
     // the same save sent twice within 2 minutes (double tap, retry after a slow network) is done only once
     var dk = null, cache = null;
-    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup)$/.test(req.action)) {
+    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup|syncWafd|rollover)$/.test(req.action)) {
       try {
         cache = CacheService.getScriptCache();
         dk = 'rq_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, user.id + '|' + req.action + '|' + JSON.stringify(req.data || {}))).slice(0, 40);
@@ -158,7 +160,8 @@ function friendlyError_(raw) {
 }
 
 var API = {
-  ward: function (d, u) { maybeRollover_(); return ward_(); },
+  ward: function (d, u) { maybeRollover_(); maybeSyncWafd_(); return ward_(); },
+  syncWafd: function (d, u) { if (u.role !== 'admin') throw new Error('للمدير بس'); return locked_(function () { return syncWafd_(u); }); },
   database: function (d, u) { return database_(); },
   biopsies: function (d, u) { return biopsies_(); },
   waitlist: function (d, u) { return waitlist_(); },
@@ -1140,6 +1143,130 @@ function wlAdd_(d, u) {
     d.surgeon || '', d.notes || '', '', '', d.date ? dmyToMdy_(longDate_(d.date)) : '', com]);
   log_(u, 'waitlist add', d.name, d.surgery + (d.date ? ' ' + d.date : ''));
   return true;
+}
+
+/* ------------------------------------------------- وفد sync (Dr. Zaqout's sheet)
+   Dr. Abood 13/12/2026: all department coordination goes through the app. Every ~20 minutes (on page load) and
+   from the admin button:
+   1) every case on "حالات الوفد" gets its date on the waitlist (added if missing, rescheduled if the date moved);
+   2) today's and tomorrow's cases are put in INPATIENT under "عمليات الوفد" / "عمليات <day> d/m" if not there,
+      flagged so the residents complete the admission; a case whose date moved is moved under its new day;
+   3) every case on "الحالات المنجزة" is marked Done on the waitlist with the operator in M.
+   Only what changed on Dr. Zaqout's sheet is changed here. */
+function wafdRows_(tab) {
+  var sh = SpreadsheetApp.openById(CFG.WAFD_ID).getSheetByName(tab);
+  if (!sh || sh.getLastRow() < 4) return [];
+  return sh.getRange(4, 1, sh.getLastRow() - 3, 12).getDisplayValues().map(function (r) {
+    return { date: longDate_(r[1]), name: String(r[3]).replace(/[⚠★✔]/g, '').trim(), age: r[4], mobile: r[5], nid: String(r[6]).replace(/\D/g, ''),
+      dx: r[7], op: r[8], notes: r[9], labs: r[10] };
+  }).filter(function (x) { return x.name && parseDate_(x.date); });
+}
+function samePerson_(aName, aNid, bName, bNid) {
+  var a = String(aNid || '').replace(/\D/g, ''), b = String(bNid || '').replace(/\D/g, '');
+  if (a.length >= 6 && b.length >= 6) return a === b;
+  return norm_(aName) === norm_(bName);
+}
+function addDays_(dmy, n) { var t = new Date(parseDate_(dmy)); t.setDate(t.getDate() + n); return Utilities.formatDate(t, CFG.TZ, 'dd/MM/yyyy').replace(/^0/, '').replace(/\/0/, '/'); }
+
+function syncWafd_(u) {
+  u = u || { name: 'تلقائي' };
+  var plan = wafdRows_(CFG.WAFD_TAB), done = wafdRows_(CFG.WAFD_DONE_TAB);
+  var t = today_(), tT = parseDate_(t), tom = parseDate_(addDays_(t, 1));
+  var report = { waitlist: [], admitted: [], moved: [], done: [] };
+  // ---- waitlist
+  var wl = wlSheet_(), wv = wl.getDataRange().getDisplayValues();
+  var findWl = function (x) { for (var i = wv.length - 1; i >= 1; i--) if (samePerson_(wv[i][1], wv[i][3], x.name, x.nid)) return i; return -1; };
+  plan.forEach(function (x) {
+    if (parseDate_(x.date) < tT) return;           // past dates on the list are not re-written
+    var i = findWl(x), dm = shortDate_(x.date);
+    if (i < 0) {
+      wl.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'MM/dd/yyyy HH:mm'), x.name, x.age, x.nid, x.mobile, x.dx, x.op, CFG.WAFD_SURGEON, x.notes, '', '',
+        dmyToMdy_(x.date), '✔ Scheduled ' + dm + ' - ' + CFG.WAFD_SURGEON + ' (وفد) / added from the وفد list']);
+      wv.push(['', x.name, x.age, x.nid, x.mobile, x.dx, x.op, CFG.WAFD_SURGEON, '', '', '', dmyToMdy_(x.date), '']);
+      report.waitlist.push(x.name + ' (new, ' + dm + ')');
+      return;
+    }
+    var r = wv[i], k = String(r[10]).trim().toLowerCase();
+    if (k) return;                                   // done / refused / removed: leave it
+    var cur = r[11] ? longDate_(mdyToDmy_(r[11])) : '';
+    if (parseDate_(cur) === parseDate_(x.date)) return;
+    var com = String(r[12] || '').replace(/^⚠ PRIORITY next وفد[^/]*\/?\s*/, '');
+    com = /✔ Scheduled \d{1,2}\/\d{1,2}/.test(com) ? com.replace(/✔ Scheduled \d{1,2}\/\d{1,2}/, '✔ Scheduled ' + dm)
+      : '✔ Scheduled ' + dm + ' - ' + CFG.WAFD_SURGEON + ' (وفد)' + (com ? ' / ' + com : '');
+    com += ' / ' + (cur ? 'Rescheduled ' + shortDate_(cur) + ' → ' + dm : 'Scheduled') + ' (وفد list)';
+    wl.getRange(i + 1, 12).setValue(dmyToMdy_(x.date));
+    wl.getRange(i + 1, 13).setValue(com);
+    r[11] = dmyToMdy_(x.date);
+    report.waitlist.push(x.name + ' (' + (cur ? shortDate_(cur) + ' → ' : '') + dm + ')');
+  });
+  done.forEach(function (x) {
+    var i = findWl(x), dm = shortDate_(x.date), note = 'Operated ' + dm + ' - ' + CFG.WAFD_SURGEON;
+    if (i < 0) {
+      wl.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'MM/dd/yyyy HH:mm'), x.name, x.age, x.nid, x.mobile, x.dx, x.op, CFG.WAFD_SURGEON, '', '', 'Done', dmyToMdy_(x.date), note]);
+      wv.push(['', x.name, x.age, x.nid, x.mobile, '', '', '', '', '', 'Done', '', note]);
+      report.done.push(x.name + ' (added as Done)');
+      return;
+    }
+    if (String(wv[i][10]).trim().toLowerCase() === 'done') return;
+    wl.getRange(i + 1, 11).setValue('Done');
+    wl.getRange(i + 1, 12).setValue(dmyToMdy_(x.date));
+    var c0 = String(wv[i][12] || '');
+    if (c0.indexOf(note) < 0) wl.getRange(i + 1, 13).setValue(c0 ? c0 + ' / ' + note : note);
+    wv[i][10] = 'Done';
+    report.done.push(x.name);
+  });
+  // ---- INPATIENT: today's and tomorrow's cases; date changes for cases already in the ward
+  var doneSet = done.map(function (x) { return x; });
+  plan.forEach(function (x) {
+    var xT = parseDate_(x.date);
+    if (doneSet.some(function (y) { return samePerson_(y.name, y.nid, x.name, x.nid) && parseDate_(y.date) >= xT; })) return;
+    var data = readInpatient_(), meta = metaAll_();
+    var p = data.rows.filter(function (r) { return r.type === 'patient' && samePerson_(r.cells[0], r.cells[C.ID - 1], x.name, x.nid); })[0];
+    if (p) {
+      var m = meta[p.id] || {};
+      if (opDoneOf_(p.cells, m) || (p.section !== 'wafd' && p.section !== 'ops')) return;
+      var planned = (m.opPlanned && m.opPlanned.date) || (p.sub ? dateInText_(p.sub) : '');
+      if (planned && sameDM_(planned, x.date)) return;
+      if (xT < tT) return;
+      var pcell = data.sh.getRange(p.row, C.PLAN), lines = pcell.getDisplayValue().split('\n'), mainL = lines.filter(function (l) { return /^MAIN PLAN:/i.test(l); })[0];
+      if (mainL && /\d{1,2}\/\d{1,2}/.test(mainL)) setPlanRich_(pcell, mainL.replace(/\d{1,2}\/\d{1,2}(\/\d{4})?/, shortDate_(x.date)), lines.filter(function (l) { return l && !/^MAIN PLAN:/i.test(l); }));
+      appendPlan_(pcell, shortDate_(t) + ': Rescheduled to ' + shortDate_(x.date) + ' (وفد list).');
+      m.opPlanned = { date: x.date, name: (m.opPlanned && m.opPlanned.name) || x.op };
+      metaSet_(p.id, m);
+      moveRow_(p.id, p.section, x.date);
+      report.moved.push(x.name + ' → ' + shortDate_(x.date));
+      return;
+    }
+    if (xT < tT || xT > tom) return;
+    // discharged in the last days (already operated and gone)? then do not bring back
+    if (previousAdmissions_(x.name, x.nid, -1).some(function (h) { var d = parseDate_(h.doa); return d && d >= xT - 7 * 864e5; })) return;
+    var target = insertRowIn_(data.sh, data.rows, 'wafd', x.date), id = newId_();
+    var row = new Array(IN_COLS).fill('');
+    row[C.NAME - 1] = x.name; row[C.MOBILE - 1] = x.mobile; row[C.AGE - 1] = x.age; row[C.ID - 1] = x.nid;
+    row[C.DOA - 1] = xT > tT ? t : x.date;
+    row[C.DX - 1] = x.dx; row[C.ADMBY - 1] = 'قائمة الوفد';
+    row[C.SURG - 1] = shortDate_(x.date) + ': ' + x.op + ' (' + CFG.WAFD_SURGEON + ')';
+    if (x.labs) row[C.LABS - 1] = x.labs;
+    row[C.APPID - 1] = id;
+    fitValidation_(data.sh, target, row);
+    data.sh.getRange(target, 1, 1, IN_COLS).setNumberFormat('@').setValues([row]);
+    setPlanRich_(data.sh.getRange(target, C.PLAN), x.op + ' ' + shortDate_(x.date) + ' (' + CFG.WAFD_SURGEON + ')', []);
+    styleRow_(data.sh, target);
+    metaSet_(id, { admittedAt: now_(), admittedBy: 'قائمة الوفد', section: 'wafd', autoAdded: true, opPlanned: { date: x.date, name: x.op } });
+    report.admitted.push(x.name + ' (' + shortDate_(x.date) + ')');
+  });
+  cleanEmptySubHeaders_();
+  var any = report.waitlist.length + report.admitted.length + report.moved.length + report.done.length;
+  if (any) log_(u, 'وفد sync', '', JSON.stringify(report).slice(0, 480));
+  return report;
+}
+function maybeSyncWafd_() {
+  try {
+    var cc = CacheService.getScriptCache(); if (cc.get('wafdsync')) return;
+    cc.put('wafdsync', '1', 1200);
+    var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+    try { syncWafd_(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+  } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'وفد sync: ' + e); } catch (e2) {} }
 }
 
 /* ----------------------------------------------------------------- images */
