@@ -165,6 +165,7 @@ var API = {
   admit: function (d, u) { return locked_(function () { return admit_(d, u); }); },
   edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
   note: function (d, u) { return locked_(function () { return note_(d, u); }); },
+  noteEdit: function (d, u) { return locked_(function () { return noteEdit_(d, u); }); },
   plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
   operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
   discharge: function (d, u) { return locked_(function () { return discharge_(d, u); }); },
@@ -504,6 +505,26 @@ function note_(d, u) {
   m.lastNote = date;
   metaSet_(d.id, m);
   log_(u, 'note', f.name, text.slice(0, 120));
+  return true;
+}
+
+/** Corrects one note in DAILY PROGRESS (K) in place. The previous wording is kept in APP_LOG. */
+function noteEdit_(d, u) {
+  var text = String(d.text || '').trim();
+  if (!text) throw new Error('الملاحظة ما بتصير فاضية');
+  var f = findRow_(d.id);
+  var cell = f.sh.getRange(f.row, C.PROGRESS);
+  var notes = cell.getDisplayValue().split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var i = Number(d.index);
+  if (!(i >= 0 && i < notes.length) || notes[i].replace(/\s+/g, ' ') !== String(d.old || '').trim().replace(/\s+/g, ' '))
+    throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
+  // keep the note's date at the start even if it was deleted by mistake
+  var dm = notes[i].match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
+  if (dm && !/^\d{1,2}\/\d{1,2}\/\d{4}/.test(text)) text = dm[0] + '  ' + text;
+  var before = notes[i];
+  notes[i] = text;
+  setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));
+  log_(u, 'note edited', f.name, 'before: ' + before.slice(0, 240) + ' || after: ' + text.slice(0, 240));
   return true;
 }
 

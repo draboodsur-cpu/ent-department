@@ -400,7 +400,7 @@ async function viewPatient(id, tab) {
     body = `<div class="card blk" style="border-right:4px solid #b91c1c"><div class="h">MAIN PLAN <button class="btn sm b-soft" id="editPlan" style="height:28px">تعديل</button></div>
         <div class="plan-main ltr">${esc(mainPlan(c[K.PLAN]) || '—')}</div>
         ${planUpdates(c[K.PLAN]).slice(-3).map(x => `<div class="ltr mut" style="font-size:12.5px;margin-top:3px">${esc(x)}</div>`).join('')}</div>
-      <div class="card blk"><div class="h">DAILY PROGRESS <a href="#p/${p.id}/notes">كل الملاحظات (${notes.length})</a></div>
+      <div class="card blk"><div class="h">DAILY PROGRESS <span>${notes[0] ? `<button class="btn sm b-soft" data-editnote="0" style="height:28px">✎ تعديل</button> ` : ''}<a href="#p/${p.id}/notes">كل الملاحظات (${notes.length})</a></span></div>
         ${notes[0] ? `<div class="note ltr" style="margin-top:4px">${esc(notes[0])}</div>` : '<div class="mut">ما في ملاحظات</div>'}</div>
       ${al.length ? `<div class="pills" style="margin-top:10px">${al.map(a => `<span class="pill ${a.c}">${esc(a.t)}</span>`).join('')}</div>` : ''}
       <div class="card blk"><div class="kv">
@@ -410,7 +410,7 @@ async function viewPatient(id, tab) {
       ${tasksBlock(p)}`;
   } else if (tab === 'notes') {
     body = `<div class="card blk"><div class="h">ADMISSION HISTORY & EXAMINATION</div><div class="note ltr" style="color:#54196f;font-weight:600">${esc(c[K.HX] || '—')}</div></div>` +
-      notes.map((n, i) => `<div class="card blk"><div class="note ltr ${i ? 'old' : ''}">${esc(n)}</div></div>`).join('') +
+      notes.map((n, i) => `<div class="card blk"><div style="text-align:left;margin-bottom:4px"><button class="btn sm b-soft" data-editnote="${i}" style="height:26px">✎ تعديل</button></div><div class="note ltr ${i ? 'old' : ''}">${esc(n)}</div></div>`).join('') +
       `<div class="card blk"><div class="h">PLAN</div><div class="note ltr">${esc(c[K.PLAN])}</div></div>`;
   } else if (tab === 'inv') {
     body = ['LABS', 'IMAGING', 'CULTURE', 'BIOPSY', 'RESULT', 'OTHER TREATMENTS'].map((h, i) => {
@@ -448,6 +448,7 @@ async function viewPatient(id, tab) {
   $('#aOp').onclick = () => opSheet(p);
   $('#aDis').onclick = () => dischargeSheet(p);
   if ($('#editPlan')) $('#editPlan').onclick = () => planSheet(p);
+  document.querySelectorAll('[data-editnote]').forEach(b => b.onclick = () => noteEditSheet(p, +b.dataset.editnote));
   if ($('#addInv')) $('#addInv').onclick = () => invSheet(p);
   if ($('#editAll')) $('#editAll').onclick = () => editSheet(p);
   if ($('#moveTo')) { const sync = () => $('#moveOpW').classList.toggle('hide', !['ops', 'wafd'].includes($('#moveTo').value) || $('#moveTo').value === p.section); $('#moveTo').onchange = sync; sync(); }
@@ -577,6 +578,20 @@ function noteSheet(p) {
       if (val('n_text') === pre.trim()) { needAll([['n_text_x', '']]); $('#n_text_e').textContent = 'كمّل الملاحظة'; $('#n_text_e').classList.remove('hide'); return; }
       await run(e.currentTarget, () => api('note', { id: p.id, date: isoToDmy(val('n_date')), text: val('n_text'), planUpdate: val('n_plan'), labs: val('n_labs'), culture: val('n_cul'), cultureSent: /sent/i.test(val('n_cul')), by: val('n_by') }));
       afterSave('انحفظت الملاحظة', p.id);
+    };
+  });
+}
+
+function noteEditSheet(p, i) {
+  const old = notesOf(p.cells[K.PROGRESS])[i]; if (!old) return;
+  modal(`<h2>تعديل الملاحظة</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · التعديل بينحفظ بنفس مكانها بالشيت، والنسخة القديمة بتنحفظ بسجل البرنامج</div>
+    ${field('الملاحظة', 'ne_text', { type: 'textarea', ltr: true, value: old, req: true, rows: 8 })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="ne_save">حفظ التعديل</button></div>`, () => {
+    $('#ne_save').onclick = async e => {
+      if (!needAll([['ne_text', 'الملاحظة ما بتصير فاضية']])) return;
+      if (val('ne_text') === old.trim()) { closeModal(); return; }
+      await run(e.currentTarget, () => api('noteEdit', { id: p.id, index: i, old, text: val('ne_text') }));
+      afterSave('انعدلت الملاحظة', p.id);
     };
   });
 }

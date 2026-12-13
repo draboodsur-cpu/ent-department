@@ -218,4 +218,16 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     assert.match(g.friendlyError_('Service invoked too many times for one day'), /جوجل مشغول/);
   });
 }
+
+{
+  const pid = call('ward').patients.find(p => p.cells[0] === 'سامي وليد حسن').id;
+  const k0 = () => IN().find(r => r[0] === 'سامي وليد حسن')[10];
+  const first = k0().split(/\n\s*\n/)[0];
+  call('noteEdit', { id: pid, index: 0, old: first, text: first.replace('Same note twice.', 'Corrected note.') });
+  t('note edit replaces the note in place', () => { assert(k0().startsWith('12/12/2026  Corrected note.')); assert(!/Same note twice/.test(k0())); });
+  t('note edit refuses a stale copy', () => assert.match(g.call('noteEdit', { id: pid, index: 0, old: first, text: 'x' }, T).error, /تغيّرت/));
+  const now = k0().split(/\n\s*\n/)[0];
+  call('noteEdit', { id: pid, index: 0, old: now, text: 'Date removed by mistake.' });
+  t('note edit keeps the date', () => assert(k0().startsWith('12/12/2026  Date removed by mistake.')));
+}
 console.log(`\n${n} tests passed`);
