@@ -82,13 +82,14 @@ const S = {
   filter: 'all', dbq: { q: '', sort: 'date-desc', outcome: '', cat: '', year: '', bx: '', page: 0, sel: {} , list: '' },
   bxTab: 'pending', bxq: '', opsTab: 'today', imgCache: {}, meetIdx: 0, modal: false
 };
+window.__ENT = { S };   // read-only handle for the automated UI tests
 
 /* -------------------------------------------------------------- helpers */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initial = n => (String(n || '?').trim().replace(/^(د\.|طفل[ة]?)\s*/, '')[0] || '?');
 const norm = s => String(s || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().replace(/\s+/g, ' ').trim();
-function pd(s) { const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; }
+function pd(s) { const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (!m) return null; let d = +m[1], mo = +m[2]; if (mo > 12 && d <= 12) [d, mo] = [mo, d]; if (mo < 1 || mo > 12 || d < 1 || d > 31) return null; return new Date(+m[3], mo - 1, d); }
 function fmt(d) { return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
 function todayStr() { return S.ward ? S.ward.today : fmt(new Date()); }
 function today() { return pd(todayStr()) || new Date(new Date().toDateString()); }
@@ -734,11 +735,15 @@ function cancelOpSheet(p) {
 /* ----------------------------------------------------------- discharge */
 function dischargeSheet(p) {
   const needOp = p.needsOp;
+  const askOp = !needOp && !p.opDone;   // any section: the team may have operated and not recorded it
   const bxAnswered = !!(p.meta && p.meta.biopsyAnswered);
   modal(`<h2>خروج: ${esc(p.cells[K.NAME])}</h2>
     ${needOp ? `<div class="banner red"><b>⛔ ما بتقدر تعمل خروج قبل ما تسجل العملية</b><div style="font-size:12px;margin-top:2px">${p.section === 'ops' || p.section === 'wafd' ? 'المريض بحالات العمليات' : 'الخطة: ' + esc(mainPlan(p.cells[K.PLAN]))} وما في عملية مسجلة.</div></div>
       <div class="seg" style="margin-top:10px"><button class="on" data-om="done">العملية انعملت</button><button data-om="no">ما انعملت</button></div>
       <div id="dop">${opFields(p, 'd')}</div><div id="dno" class="hide">${field('ليش ما انعملت؟', 'd_reason', { req: true, ltr: true, ph: 'e.g. Refused surgery / postponed' })}</div>
+      <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>` : ''}
+    ${askOp ? `<div class="lab">انعملت عملية للمريض خلال هالدخول؟<span class="req">*</span></div>${yn('d_hadop')}
+      <div id="dop" class="hide"><div class="banner amb" style="font-size:12.5px">سجّل العملية أول، وبعدها بيكمل الخروج</div>${opFields(p, 'd')}</div>
       <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>` : ''}
     <div class="lab">التشخيص عند الخروج<span class="req">*</span></div>
     <div class="card" style="padding:10px 12px;box-shadow:none"><div class="ltr" style="font-weight:600;color:#1e3a8a">${esc(p.cells[K.DX] || '—')}</div>
@@ -753,14 +758,16 @@ function dischargeSheet(p) {
     <div class="errt hide" id="d_out_e">اختار الـ Outcome</div>
     <div id="d_refw" class="hide">${field('محوّل لوين؟', 'd_ref', { req: true, ph: 'e.g. Pediatric surgery / Al-Shifa' })}</div>
     <div id="d_homew">${field('خرج إلى', 'd_to', { value: 'Home' })}</div>
-    ${!bxAnswered && !needOp ? `<div class="lab">انعمل Biopsy خلال هالدخول؟<span class="req">*</span></div>${yn('d_bx2')}<div id="d_bx2w" class="hide">${field('العينة', 'd_spec2', { ltr: true, req: true })}${field('الإجراء', 'd_proc2', { ltr: true })}</div>` : ''}
+    ${!bxAnswered && !needOp ? `<div id="d_bxblk"><div class="lab">انعمل Biopsy خلال هالدخول؟<span class="req">*</span></div>${yn('d_bx2')}<div id="d_bx2w" class="hide">${field('العينة', 'd_spec2', { ltr: true, req: true })}${field('الإجراء', 'd_proc2', { ltr: true })}</div></div>` : ''}
     ${field('ملخص الخروج (اختياري، بينضاف كملاحظة)', 'd_sum', { type: 'textarea', ltr: true, rows: 3, ph: 'Discharged in good condition on ... F/U clinic after 1 week.' })}
     ${field('تصنيف للأرشيف (اختياري)', 'd_cat', { list: 'cats', ph: 'مثلاً: CRSwNP / Deep neck infection' })}
     <datalist id="cats">${categories().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <div class="foot"><button class="btn b-red" style="width:100%" id="d_save">تأكيد الخروج ونقله للأرشيف</button>
     <div class="mut" style="font-size:11px;text-align:center;margin-top:6px">ينتقل لـ ENT DATABASE بالأعمدة الصح وينحذف من INPATIENT</div></div>`, () => {
     let mode = 'done', outcome = '';
-    const getOp = needOp ? bindOpFields('d') : null;
+    const getOp = needOp || askOp ? bindOpFields('d') : null;
+    let hadOp = null;
+    if (askOp) bindYn('d_hadop', y => { hadOp = y; $('#d_hadop_e').classList.add('hide'); $('#dop').classList.toggle('hide', !y); if ($('#d_bxblk')) $('#d_bxblk').classList.toggle('hide', y); });
     bindDxPicker('d_dx', p.cells[K.DX]);
     const dxCoded = dxIsCoded(p.cells[K.DX]); if (!dxCoded) $('#d_dxch').checked = true;
     $('#d_dxch').onchange = () => $('#d_dxw').classList.toggle('hide', !$('#d_dxch').checked && dxCoded);
@@ -787,13 +794,18 @@ function dischargeSheet(p) {
         if (mode === 'done') { op = getOp(); if (!op) ok = false; }
         else { if (!needAll([['d_reason', 'اكتب السبب']])) ok = false; else cancel = val('d_reason'); }
       }
+      if (askOp) {
+        $('#d_hadop_e').textContent = 'جاوب: انعملت عملية ولا لأ'; $('#d_hadop_e').classList.toggle('hide', hadOp !== null);
+        if (hadOp === null) ok = false;
+        else if (hadOp) { op = getOp(); if (!op) ok = false; }
+      }
       let bx = null;
-      if (!bxAnswered && !needOp) { bx = ynVal('d_bx2'); $('#d_bx2_e').textContent = 'جاوب على سؤال الـ Biopsy'; $('#d_bx2_e').classList.toggle('hide', bx !== null); if (bx === null) ok = false; if (bx && !needAll([['d_spec2', 'اكتب العينة']])) ok = false; }
+      if (!bxAnswered && !needOp && !(askOp && hadOp)) { bx = ynVal('d_bx2'); $('#d_bx2_e').textContent = 'جاوب على سؤال الـ Biopsy'; $('#d_bx2_e').classList.toggle('hide', bx !== null); if (bx === null) ok = false; if (bx && !needAll([['d_spec2', 'اكتب العينة']])) ok = false; }
       if (!ok) { const er = document.querySelector('.errt:not(.hide)'); er && er.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
       await run(e.currentTarget, async () => {
         if (op) await api('operation', Object.assign({ id: p.id }, op));
         if (cancel) await api('operation', { id: p.id, cancelled: true, reason: cancel, date: isoToDmy(val('d_dd')) });
-        const r = await api('discharge', { id: p.id, date: isoToDmy(val('d_dd')), outcome, referredTo: val('d_ref'), disTo: val('d_to'), biopsy: op ? op.biopsy : bx, specimen: val('d_spec2'), biopsyProc: val('d_proc2'), summary: val('d_sum'), category: val('d_cat'), finalDx: dxChanged && val('d_dx') !== p.cells[K.DX] ? val('d_dx') : '' });
+        const r = await api('discharge', { id: p.id, date: isoToDmy(val('d_dd')), outcome, referredTo: val('d_ref'), disTo: val('d_to'), hadOp: needOp ? !cancel : askOp ? hadOp : true, biopsy: op ? op.biopsy : bx, specimen: val('d_spec2'), biopsyProc: val('d_proc2'), summary: val('d_sum'), category: val('d_cat'), finalDx: dxChanged && val('d_dx') !== p.cells[K.DX] ? val('d_dx') : '' });
         closeModal();
         toast('طلع المريض وانتقل للأرشيف (صف ' + r.dbRow + ')');
         if (r.previous && r.previous.length) setTimeout(() => toast('انتبه: إله ' + r.previous.length + ' دخول سابق بالأرشيف'), 2700);
@@ -1171,7 +1183,27 @@ async function viewDb() {
   try { if (!S.db) S.db = await api('database'); } catch (e) { shell('db', `<div class="empty">${esc(e.message)}</div>`); return; }
   renderDb();
 }
-function dbDate(r) { return pd(r.c[DB.DISDATE]) || pd(r.c[DB.DOA]) || null; }
+/* Archive date used for sorting. Old rows have dates typed in many ways (14/5, 17/5/26, 1/21/2026, 9/8 for 9/2...).
+   A row's date counts only when it is believable next to the rows around it; otherwise it takes the date of the
+   row before it, because the archive is written in order. */
+function dbDateRaw(v) {
+  const s = String(v || '').trim(); let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (m) return pd(m[1] + '/' + m[2] + '/' + (m[3].length === 2 ? '20' + m[3] : m[3]));
+  return null;
+}
+function dbEffDates() {
+  if (S.db._eff) return S.db._eff;
+  const eff = new Map(), now = today(); let prev = null;
+  S.db.rows.slice().sort((a, b) => a.row - b.row).forEach(r => {
+    let d = dbDateRaw(r.c[DB.DISDATE]) || dbDateRaw(r.c[DB.DOA]);
+    if (d && (d > now || d.getFullYear() < 2024)) d = null;
+    if (d && prev && (d - prev > 60 * 864e5 || prev - d > 120 * 864e5)) d = null;   // out of line with its neighbours
+    if (d) prev = d;
+    eff.set(r.row, d || prev);
+  });
+  return (S.db._eff = eff);
+}
+function dbDate(r) { return dbEffDates().get(r.row) || null; }
 function dbDx(r) { return r.c[DB.DX] || r.c[DB.HX - 0] && '' || ''; }
 function renderDb() {
   const Q = S.dbq, rows = S.db.rows;

@@ -683,6 +683,10 @@ function discharge_(d, u) {
   if (dd > parseDate_(today_())) throw new Error('تاريخ الخروج ما بصير يكون بالمستقبل');
   if (doa && dd < doa) throw new Error('تاريخ الخروج قبل تاريخ الدخول');
   if (needsOperation_(f.section, c, m) && d.outcome !== 'Death') throw new Error('NEEDS_OPERATION');
+  if (!opDoneOf_(c, m) && !needsOperation_(f.section, c, m)) {
+    if (d.hadOp !== true && d.hadOp !== false) throw new Error('جاوب: انعملت عملية للمريض خلال هالدخول ولا لأ');
+    if (d.hadOp === true) throw new Error('NEEDS_OPERATION');
+  }
   if (!m.biopsyAnswered && d.biopsy !== true && d.biopsy !== false) throw new Error('جاوب على سؤال الـ Biopsy');
   if (d.biopsy === true && !m.biopsyAnswered) {
     req_(d.specimen, 'نوع العينة');
@@ -1232,7 +1236,10 @@ function norm_(s) {
 function parseDate_(s) {
   var m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (!m) return null;
-  return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+  var d = Number(m[1]), mo = Number(m[2]);
+  if (mo > 12 && d <= 12) { var t = d; d = mo; mo = t; }   // written month/day by mistake
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return new Date(Number(m[3]), mo - 1, d).getTime();
 }
 function dateInText_(s) { var m = String(s).match(/(\d{1,2})\/(\d{1,2})(\/\d{2,4})?/); return m ? m[0] : ''; }
 function longDate_(s) {

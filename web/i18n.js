@@ -84,6 +84,7 @@ var D = {
   'حفظ الملاحظة': 'Save note',
   'انحفظت الملاحظة': 'Note saved',
   'تعديل الملاحظة': 'Edit note', 'حفظ التعديل': 'Save changes', 'انعدلت الملاحظة': 'Note updated', 'الملاحظة ما بتصير فاضية': 'The note cannot be empty', 'التعديل بينحفظ بنفس مكانها بالشيت، والنسخة القديمة بتنحفظ بسجل البرنامج': 'The change is saved in place in the sheet; the old wording is kept in the app log',
+  'انعملت عملية للمريض خلال هالدخول؟': 'Was an operation done during this admission?', 'سجّل العملية أول، وبعدها بيكمل الخروج': 'Record the operation first, then the discharge continues', 'جاوب: انعملت عملية ولا لأ': 'Answer: was an operation done?',
   'بتنضاف أول الخلية، والقديمة بتصير رمادي': 'Added at the top of the cell; older notes turn gray',
   'الخطة': 'Plan', 'انحفظت الخطة': 'Plan saved', 'الخطة إجبارية': 'Plan is required',
   'تحديث الخطة (اختياري)': 'Plan update (optional)',

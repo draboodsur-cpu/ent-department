@@ -64,11 +64,11 @@ t('note prepended + rich text styles', () => {
 });
 
 // discharge blocked when operation pending
-t('discharge blocked for surgery case without op', () => assert.equal(fail('discharge', { id: a2.id, date: '11/12/2026', outcome: 'Improved', biopsy: false }), 'NEEDS_OPERATION'));
-t('discharge needs outcome', () => assert(/Outcome/.test(fail('discharge', { id: a1.id, date: '11/12/2026', biopsy: false }))));
-t('discharge needs biopsy answer', () => assert(/Biopsy/.test(fail('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Improved' }))));
-t('discharge refuses future date', () => assert(/المستقبل/.test(fail('discharge', { id: a1.id, date: '20/12/2026', outcome: 'Improved', biopsy: false }))));
-t('referred needs destination', () => assert(/لوين/.test(fail('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Referred', biopsy: false }))));
+t('discharge blocked for surgery case without op', () => assert.equal(fail('discharge', { hadOp: false, id: a2.id, date: '11/12/2026', outcome: 'Improved', biopsy: false }), 'NEEDS_OPERATION'));
+t('discharge needs outcome', () => assert(/Outcome/.test(fail('discharge', { hadOp: false, id: a1.id, date: '11/12/2026', biopsy: false }))));
+t('discharge needs biopsy answer', () => assert(/Biopsy/.test(fail('discharge', { hadOp: false, id: a1.id, date: '11/12/2026', outcome: 'Improved' }))));
+t('discharge refuses future date', () => assert(/المستقبل/.test(fail('discharge', { hadOp: false, id: a1.id, date: '20/12/2026', outcome: 'Improved', biopsy: false }))));
+t('referred needs destination', () => assert(/لوين/.test(fail('discharge', { hadOp: false, id: a1.id, date: '11/12/2026', outcome: 'Referred', biopsy: false }))));
 
 // operation
 g.__setNow(new Date('2026-12-12T12:00:00Z'));
@@ -106,7 +106,7 @@ t('rollover after meeting: new admissions (<today) -> dept; operated stay in the
 const dbLen = g.__books[SID].sheets['ENT DATABASE'].getLastRow();
 const DBsh = g.__books[SID].sheets['ENT DATABASE'];
 DBsh.colRules = { 5: ['MALE', 'FEMALE'], 6: ['MSW', 'FSW', 'FIELD HOSP', 'MEDICAL A', 'MEDICAL B', 'ICU CENTRAL', 'ICU INTERMEDIATE', 'MSF'] };
-const D1 = call('discharge', { id: a1.id, date: '11/12/2026', outcome: 'Improved', biopsy: false, category: 'Epistaxis' });
+const D1 = call('discharge', { hadOp: false, id: a1.id, date: '11/12/2026', outcome: 'Improved', biopsy: false, category: 'Epistaxis' });
 t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
   const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db[D1.dbRow - 1];
   assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]');
@@ -114,13 +114,13 @@ t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
   assert(r[20].startsWith('11/12/2026  2nd day.')); assert(r[19].includes('Medications:\n- Tranexamic acid'));
   assert(!names().includes('طارق سمير'));
 });
-const prev = call('discharge', { id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9 | ICD-9 471.9]' });
+const prev = call('discharge', { hadOp: false, id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9 | ICD-9 471.9]' });
 t('final diagnosis replaces admission dx in archive, admission dx kept in notes', () => { const r = g.__books[SID].sheets['ENT DATABASE'].data[prev.dbRow - 1]; assert.match(r[13], /^Chronic rhinosinusitis with nasal polyps \(Bilateral\) \[ICD-10 J33.9/); assert.match(r[25], /Admission diagnosis: Nasal polyps/); });
 t('discharge returns previous admissions', () => assert(prev.previous.length >= 1));
 t('archive fits DB dropdowns (gender MALE, ward MSW)', () => {
   const r = DBsh.data[D1.dbRow - 1]; assert.equal(r[4], 'MALE'); assert.equal(r[5], 'MSW'); assert.equal(r[0], 'طارق سمير'); assert(r[22]);
 });
-t('ops case discharge allowed after op', () => assert(call('discharge', { id: a2.id, date: '12/12/2026', outcome: 'Improved', disTo: 'Home' })));
+t('ops case discharge allowed after op', () => assert(call('discharge', { hadOp: false, id: a2.id, date: '12/12/2026', outcome: 'Improved', disTo: 'Home' })));
 
 // biopsy result
 const bl = call('biopsies');
@@ -229,5 +229,14 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   const now = k0().split(/\n\s*\n/)[0];
   call('noteEdit', { id: pid, index: 0, old: now, text: 'Date removed by mistake.' });
   t('note edit keeps the date', () => assert(k0().startsWith('12/12/2026  Date removed by mistake.')));
+}
+
+{
+  const pid = call('ward').patients.find(p => p.cells[0] === 'هالة سمير').id;
+  call('moveSection', { id: pid, to: 'dept' }); call('plan', { id: pid, main: 'Medical management, IV antibiotics' });
+  t('discharge asks whether an operation was done', () => assert.match(g.call('discharge', { id: pid, date: '12/12/2026', outcome: 'Improved', biopsy: false }, T).error, /انعملت عملية/));
+  t('answer yes without an op record is blocked', () => assert.equal(g.call('discharge', { id: pid, date: '12/12/2026', outcome: 'Improved', biopsy: false, hadOp: true }, T).error, 'NEEDS_OPERATION'));
+  call('operation', { id: pid, date: '12/12/2026', surgeon: 'Dr. X', procedures: ['Bilateral FESS'], biopsy: false });
+  t('after the op is recorded discharge goes straight through', () => assert(call('discharge', { id: pid, date: '12/12/2026', outcome: 'Improved', hadOp: true })));
 }
 console.log(`\n${n} tests passed`);
