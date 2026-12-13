@@ -239,4 +239,21 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   call('operation', { id: pid, date: '12/12/2026', surgeon: 'Dr. X', procedures: ['Bilateral FESS'], biopsy: false });
   t('after the op is recorded discharge goes straight through', () => assert(call('discharge', { id: pid, date: '12/12/2026', outcome: 'Improved', hadOp: true })));
 }
+
+{
+  const wl = () => g.__books[WID].sheets['Form Responses 1'].data;
+  call('wlAdd', { name: 'شام أحمد ماجد', age: '8', nid: '409111111', mobile: '0599333444', dx: 'Nasal polyps', surgery: 'FESS', surgeon: 'Dr. Ammar', date: '14/12/2026', wafd: true });
+  const row = () => wl().findIndex(r => r[1] === 'شام أحمد ماجد') + 1;
+  t('booking adds a scheduled waitlist row', () => { const r = wl()[row() - 1]; assert.equal(r[11], '12/14/2026'); assert.match(r[12], /^✔ Scheduled 14\/12 - Dr\. Ammar \(وفد\)/); });
+  t('booking the same patient twice is refused', () => assert.match(g.call('wlAdd', { name: 'شام احمد ماجد', mobile: '0599333444', dx: 'x', surgery: 'y' }, T).error, /موجود أصلاً/));
+  call('wlAction', { action: 'reschedule', row: row(), name: 'شام أحمد ماجد', newDate: '20/12/2026', reason: 'fever' });
+  t('reschedule moves the date and the ✔ Scheduled tag', () => { const r = wl()[row() - 1]; assert.equal(r[11], '12/20/2026'); assert.match(r[12], /^✔ Scheduled 20\/12/); assert.match(r[12], /Rescheduled 14\/12 → 20\/12 \(fever\)/); });
+  call('wlAction', { action: 'unschedule', row: row(), name: 'شام أحمد ماجد', reason: 'no beds' });
+  t('cancelled appointment stays on the list, flagged priority for وفد', () => { const r = wl()[row() - 1]; assert.equal(r[11], ''); assert.equal(r[10], ''); assert.match(r[12], /^⚠ PRIORITY next وفد - postponed/); assert(!/✔ Scheduled/.test(r[12])); });
+  // a new Google Form answer shifts rows: the action must still hit the right patient
+  wl().splice(1, 0, ['x', 'مريض جديد من الفورم', '', '', '', '', '', '', '', '', '', '', '']);
+  call('wlAction', { action: 'remove', row: row() - 1, name: 'شام أحمد ماجد', reason: 'family refused', refused: true });
+  t('remove finds the patient even after rows shifted', () => { const r = wl()[row() - 1]; assert.equal(r[10], 'Refused'); assert.equal(wl()[1][10], ''); });
+  t('refused patient no longer shows on the waitlist', () => assert(!call('waitlist').some(w => w.name === 'شام أحمد ماجد' && w.status !== 'closed')));
+}
 console.log(`\n${n} tests passed`);

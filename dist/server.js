@@ -162,6 +162,8 @@ var API = {
   database: function (d, u) { return database_(); },
   biopsies: function (d, u) { return biopsies_(); },
   waitlist: function (d, u) { return waitlist_(); },
+  wlAction: function (d, u) { return locked_(function () { return wlAction_(d, u); }); },
+  wlAdd: function (d, u) { return locked_(function () { return wlAdd_(d, u); }); },
   admit: function (d, u) { return locked_(function () { return admit_(d, u); }); },
   edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
   note: function (d, u) { return locked_(function () { return note_(d, u); }); },
@@ -1074,12 +1076,70 @@ function waitlist_() {
   for (var i = 1; i < vals.length; i++) {
     var r = vals[i];
     if (!String(r[1]).trim()) continue;
-    var status = String(r[10]).toLowerCase() === 'done' ? 'done' : (r[11] ? 'scheduled' : 'pending');
+    var k = String(r[10]).trim().toLowerCase();
+    var status = k === 'done' ? 'done' : k ? 'closed' : (r[11] ? 'scheduled' : 'pending');
     var dt = r[11] ? mdyToDmy_(r[11]) : '';
     out.push({ row: i + 1, ts: r[0], name: r[1], age: r[2], nid: r[3], mobile: r[4], dx: r[5], surgery: r[6], by: r[7],
       notes: r[8], status: status, date: dt, comments: r[12], wafd: /وفد/.test(r[12]) });
   }
   return out;
+}
+
+/* Waitlist actions from the operations screen. 'Form Responses 1' columns: B name, C age, D ID, E mobile,
+   F diagnosis, G surgery, H surgeon/team, I notes, K status, L date (M/D/Y), M comments. Rows shift when the
+   Google Form adds answers, so the row is always re-found by name / ID before writing. */
+function wlSheet_() { return SpreadsheetApp.openById(CFG.WAITLIST_ID).getSheetByName('Form Responses 1'); }
+function wlFind_(sh, row, name, nid) {
+  var vals = sh.getDataRange().getDisplayValues(), n = norm_(name), id = String(nid || '').replace(/\D/g, '');
+  var ok = function (i) { var r = vals[i]; return r && (norm_(r[1]) === n || (id.length >= 6 && String(r[3]).replace(/\D/g, '') === id)); };
+  if (row && ok(Number(row) - 1)) return { row: Number(row), r: vals[Number(row) - 1] };
+  for (var i = vals.length - 1; i >= 1; i--) if (ok(i) && String(vals[i][10]).toLowerCase() !== 'done') return { row: i + 1, r: vals[i] };
+  throw new Error('ما لقيت المريض بقائمة الانتظار. حدّث الصفحة.');
+}
+function dmyToMdy_(s) { var m = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? Number(m[2]) + '/' + Number(m[1]) + '/' + m[3] : s; }
+function wlAction_(d, u) {
+  var sh = wlSheet_(), f = wlFind_(sh, d.row, d.name, d.nid), r = f.r, today = today_();
+  var com = String(r[12] || ''), wafd = /وفد/.test(com), tag = ' - ' + u.name;
+  if (d.action === 'reschedule') {
+    req_(d.newDate, 'الموعد الجديد');
+    var nT = parseDate_(d.newDate); if (!nT) throw new Error('الموعد الجديد مش مفهوم');
+    if (nT < parseDate_(today)) throw new Error('الموعد الجديد بالماضي');
+    var oldD = r[11] ? shortDate_(mdyToDmy_(r[11])) : '';
+    com = com.replace(/^⚠ PRIORITY next وفد[^/]*\/?\s*/, '');
+    if (/✔ Scheduled \d{1,2}\/\d{1,2}/.test(com)) com = com.replace(/✔ Scheduled \d{1,2}\/\d{1,2}/, '✔ Scheduled ' + shortDate_(d.newDate));
+    else com = '✔ Scheduled ' + shortDate_(d.newDate) + (r[7] ? ' - ' + r[7] : '') + (wafd || d.wafd ? ' (وفد)' : '') + (com ? ' / ' + com : '');
+    com += ' / ' + (oldD ? 'Rescheduled ' + oldD + ' → ' + shortDate_(d.newDate) : 'Scheduled ' + shortDate_(today)) + (d.reason ? ' (' + d.reason + ')' : '') + tag;
+    sh.getRange(f.row, 12).setValue(dmyToMdy_(longDate_(d.newDate)));
+    sh.getRange(f.row, 13).setValue(com);
+  } else if (d.action === 'unschedule') {
+    req_(d.reason, 'السبب');
+    com = com.replace(/✔ Scheduled [^/]*\/?\s*/, '').trim();
+    var line = 'Appointment cancelled ' + shortDate_(today) + ' (' + d.reason + ')' + tag;
+    com = wafd ? '⚠ PRIORITY next وفد - postponed ' + shortDate_(today) + ' (' + d.reason + ') / ' + com + (com ? ' / ' : '') + line : (com ? com + ' / ' : '') + line;
+    sh.getRange(f.row, 12).setValue('');
+    sh.getRange(f.row, 13).setValue(com);
+  } else if (d.action === 'remove') {
+    req_(d.reason, 'السبب');
+    sh.getRange(f.row, 11).setValue(d.refused ? 'Refused' : 'Removed');
+    sh.getRange(f.row, 13).setValue((com ? com + ' / ' : '') + (d.refused ? 'رافض العملية' : 'Removed') + ' ' + shortDate_(today) + ': ' + d.reason + tag);
+  } else throw new Error('bad action');
+  log_(u, 'waitlist ' + d.action, r[1], (d.newDate || '') + ' ' + (d.reason || ''));
+  return true;
+}
+function wlAdd_(d, u) {
+  req_(d.name, 'الاسم'); req_(d.surgery, 'العملية'); req_(d.dx, 'التشخيص'); req_(d.mobile, 'رقم الجوال');
+  checkIdMobile_(d.nid ? d.nid : null, d.mobile);
+  var sh = wlSheet_(), vals = sh.getDataRange().getDisplayValues(), n = norm_(d.name), id = String(d.nid || '').replace(/\D/g, '');
+  for (var i = 1; i < vals.length; i++) {
+    var same = norm_(vals[i][1]) === n || (id.length >= 6 && String(vals[i][3]).replace(/\D/g, '') === id);
+    if (same && !String(vals[i][10]).trim()) throw new Error('المريض موجود أصلاً بقائمة الانتظار (' + vals[i][1] + ' - ' + vals[i][6] + ')');
+  }
+  var com = d.date ? '✔ Scheduled ' + shortDate_(d.date) + (d.surgeon ? ' - ' + d.surgeon : '') + (d.wafd ? ' (وفد)' : '') : '';
+  com += (com ? ' / ' : '') + 'Added from the app ' + shortDate_(today_()) + ' - ' + u.name;
+  sh.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'MM/dd/yyyy HH:mm'), d.name.trim(), d.age || '', d.nid || '', d.mobile, d.dx, d.surgery,
+    d.surgeon || '', d.notes || '', '', '', d.date ? dmyToMdy_(longDate_(d.date)) : '', com]);
+  log_(u, 'waitlist add', d.name, d.surgery + (d.date ? ' ' + d.date : ''));
+  return true;
 }
 
 /* ----------------------------------------------------------------- images */

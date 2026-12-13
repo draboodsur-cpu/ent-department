@@ -1078,27 +1078,87 @@ async function viewOps() {
   const target = tab === 'tomorrow' ? tom : tab === 'today' ? t : null;
   if (target) wl = S.wl.filter(w => w.status === 'scheduled' && same(pd(w.date), target) && !S.ward.patients.some(p => norm(p.cells[0]) === norm(w.name)));
   if (tab === 'later') wl = S.wl.filter(w => w.status === 'scheduled' && pd(w.date) > tom && !S.ward.patients.some(p => norm(p.cells[0]) === norm(w.name))).sort((a, b) => pd(a.date) - pd(b.date));
+  if (tab === 'wl') {
+    const q = norm(S.wlq || '');
+    wl = S.wl.filter(w => (w.status === 'pending' || w.status === 'scheduled') && !S.ward.patients.some(p => norm(p.cells[0]) === norm(w.name)))
+      .filter(w => !q || norm(w.name + ' ' + w.nid + ' ' + w.dx + ' ' + w.surgery + ' ' + w.by + ' ' + w.mobile).includes(q))
+      .sort((a, b) => (a.status === 'scheduled' ? 0 : 1) - (b.status === 'scheduled' ? 0 : 1) || (pd(a.date) || 0) - (pd(b.date) || 0));
+  }
   const missing = pts.filter(p => alertsOf(p).some(a => a.k === 'op'));
   const html = `<div class="top"><div class="grow"><div class="k">مربوطة مع شيت قائمة الانتظار</div><h1>العمليات</h1></div></div>
     <div class="pad">
     ${missing.length ? `<div class="banner red"><b>⛔ ${missing.length} عملية ما انسجلت</b><div style="font-size:12.5px">${missing.map(p => esc(p.cells[0])).join('، ')}. انعملت؟ سجلها أو سجل إنها تأجلت.</div></div>` : ''}
-    <div class="seg" style="margin-top:10px">${[['done', 'انعملت'], ['today', 'اليوم'], ['tomorrow', 'بكرة'], ['later', 'بعدين']].map(([k, tt]) => `<button data-ot="${k}" class="${tab === k ? 'on' : ''}">${tt}</button>`).join('')}</div>
-    <div class="grid2" style="margin-top:12px">${list.map(p => opCard(p)).join('') || (wl.length ? '' : '<div class="empty">لا يوجد</div>')}</div>
-    ${wl.length ? `<div class="secH"><b><span class="dot" style="background:var(--wafd)"></span>من قائمة الانتظار (لسا ما دخلوا)</b><span class="cnt">${wl.length}</span></div>
-      <div class="grid2">${wl.map(w => `<div class="card pc"><div class="row"><div class="av" style="background:${w.wafd ? '#db2777' : '#7c3aed'}">${esc(initial(w.name))}</div><div class="grow"><b>${esc(w.name)}</b> <span class="mut">${esc(w.age)}</span><span class="dx">${esc(w.dx)} → ${esc(w.surgery)}</span>
-        <div class="pills"><span class="pill p-vio">${esc(w.date)}</span>${w.wafd ? '<span class="pill p-pnk">وفد</span>' : ''}<span class="pill p-gry">${esc(w.by)}</span></div></div>
-        <button class="btn sm b-soft" data-adm="${w.row}">دخول</button></div></div>`).join('')}</div>` : ''}
+    <div class="seg" style="margin-top:10px">${[['done', 'انعملت'], ['today', 'اليوم'], ['tomorrow', 'بكرة'], ['later', 'بعدين'], ['wl', 'قائمة الانتظار']].map(([k, tt]) => `<button data-ot="${k}" class="${tab === k ? 'on' : ''}">${tt}</button>`).join('')}</div>
+    ${tab === 'wl' ? `<div class="row" style="gap:8px;margin-top:12px"><div class="search grow">${ICON.search}<input class="inp" id="wl_q2" placeholder="اسم، هوية، تشخيص، عملية، جراح" value="${esc(S.wlq || '')}"></div><button class="btn b-pri" id="wl_new">+ حجز عملية</button></div>` : ''}
+    ${tab !== 'wl' ? `<div class="grid2" style="margin-top:12px">${list.map(p => opCard(p)).join('') || (wl.length ? '' : '<div class="empty">لا يوجد</div>')}</div>` : ''}
+    ${wl.length ? `<div class="secH"><b><span class="dot" style="background:var(--wafd)"></span>${tab === 'wl' ? 'كل قائمة الانتظار (المجدولين أول)' : 'من قائمة الانتظار (لسا ما دخلوا)'}</b><span class="cnt">${wl.length}</span></div>
+      <div class="grid2">${wl.slice(0, tab === 'wl' ? 80 : 200).map(wlCard).join('')}</div>` : (tab === 'wl' ? '<div class="empty">لا يوجد</div>' : '')}
     </div>`;
   shell('ops', html);
   document.querySelectorAll('[data-ot]').forEach(b => b.onclick = () => { S.opsTab = b.dataset.ot; viewOps(); });
   document.querySelectorAll('[data-opdone]').forEach(b => b.onclick = e => { e.stopPropagation(); opSheet(P(b.dataset.opdone)); });
   document.querySelectorAll('[data-opno]').forEach(b => b.onclick = e => { e.stopPropagation(); cancelOpSheet(P(b.dataset.opno)); });
+  if ($('#wl_q2')) { const q = $('#wl_q2'); q.oninput = debounce(() => { S.wlq = q.value; viewOps().then(() => { const n = $('#wl_q2'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }
+  if ($('#wl_new')) $('#wl_new').onclick = () => wlBookSheet();
+  document.querySelectorAll('[data-wlact]').forEach(b => b.onclick = () => wlActionSheet(S.wl.find(w => String(w.row) === b.dataset.wlrow), b.dataset.wlact));
   document.querySelectorAll('[data-adm]').forEach(b => b.onclick = () => {
     const x = S.wl.find(w => String(w.row) === b.dataset.adm);
     ADM.step = 1; ADM.d = { name: x.name.trim(), age: x.age && x.age !== '0' ? x.age : '', nid: x.nid && x.nid !== '0' ? x.nid : '', mobile: x.mobile, dx: x.dx, plan: x.surgery, opName: x.surgery, opDate: x.date, section: x.wafd ? 'wafd' : 'ops', waitlistRow: x.row, hx: x.notes ? 'Notes: ' + x.notes : '' };
     location.hash = '#admit';
   });
   bindCards();
+}
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function wlCard(w) {
+  const tel = String(w.mobile || '').split(/[\/,،\s]+/).find(x => /\d{9,}/.test(x));
+  return `<div class="card pc"><div class="row" style="align-items:flex-start"><div class="av" style="background:${w.wafd ? '#db2777' : '#7c3aed'}">${esc(initial(w.name))}</div><div class="grow"><b>${esc(w.name)}</b> <span class="mut">${esc(w.age)}</span><span class="dx">${esc(w.dx)} → ${esc(w.surgery)}</span>
+    <div class="pills">${w.date ? `<span class="pill p-vio">${esc(w.date)}</span>` : '<span class="pill p-gry">بدون موعد</span>'}${w.wafd ? '<span class="pill p-pnk">وفد</span>' : ''}${w.by ? `<span class="pill p-gry">${esc(w.by)}</span>` : ''}${/PRIORITY/.test(w.comments) ? '<span class="pill p-red">أولوية</span>' : ''}</div>
+    ${w.comments ? `<div class="mut ltr" style="font-size:11.5px;margin-top:4px">${esc(String(w.comments).slice(-140))}</div>` : ''}
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn sm b-pri" data-adm="${w.row}">دخول</button>
+      <button class="btn sm b-soft" data-wlact="reschedule" data-wlrow="${w.row}">${w.date ? 'تأجيل / موعد جديد' : 'إعطاء موعد'}</button>
+      ${w.date ? `<button class="btn sm b-ghost" data-wlact="unschedule" data-wlrow="${w.row}">إلغاء الموعد</button>` : ''}
+      <button class="btn sm b-ghost" data-wlact="remove" data-wlrow="${w.row}">شطب من القائمة</button>
+      ${tel ? `<a class="btn sm b-ghost" href="tel:${esc(tel)}">📞 اتصال</a>` : ''}</div></div></div></div>`;
+}
+function wlActionSheet(w, act) {
+  if (!w) return;
+  const T = { reschedule: w.date ? 'تأجيل / موعد جديد' : 'إعطاء موعد', unschedule: 'إلغاء الموعد', remove: 'شطب من قائمة الانتظار' }[act];
+  const help = { reschedule: 'بيتغيّر تاريخ العملية بقائمة الانتظار', unschedule: 'المريض بيضل بقائمة الانتظار بدون موعد' + (w.wafd ? '، وبيطلع أولوية للوفد الجاي' : ''), remove: 'المريض بيطلع من قائمة الانتظار (بيضل محفوظ بالشيت)' }[act];
+  modal(`<h2>${T}</h2><div class="mut" style="font-size:12.5px">${esc(w.name)} · ${esc(w.surgery)}${w.date ? ' · موعده ' + esc(w.date) : ''}<br>${help}</div>
+    ${act === 'reschedule' ? field('الموعد الجديد', 'wa_d', { type: 'date', req: true, value: dmyToIso(w.date) }) : ''}
+    ${act === 'remove' ? `<div class="lab">السبب<span class="req">*</span></div><div class="chk" id="wa_rs">${['رافض العملية', 'ما عاد بحاجة للعملية', 'انعملت بمكان تاني', 'توفي', 'رقم غلط / ما بيرد'].map(x => `<button type="button" class="chip ar" data-rs="${x}">${x}</button>`).join('')}</div>` : ''}
+    ${field(act === 'reschedule' ? 'السبب (اختياري)' : act === 'remove' ? 'تفاصيل (اختياري)' : 'السبب', 'wa_r', { req: act === 'unschedule', ph: act === 'unschedule' ? 'e.g. no beds / patient sick / وفد cancelled' : '' })}
+    <div class="foot"><button class="btn ${act === 'remove' ? 'b-red' : 'b-pri'}" style="width:100%" id="wa_save">${T}</button></div>`, () => {
+    let rs = '';
+    document.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { rs = b.dataset.rs; document.querySelectorAll('[data-rs]').forEach(x => x.classList.toggle('on', x === b)); });
+    $('#wa_save').onclick = async e => {
+      const req = act === 'reschedule' ? [['wa_d', 'اختار الموعد']] : act === 'unschedule' ? [['wa_r', 'اكتب السبب']] : [];
+      if (!needAll(req)) return;
+      if (act === 'remove' && !rs) { toast('اختار السبب', true); return; }
+      const reason = act === 'remove' ? rs + (val('wa_r') ? ' - ' + val('wa_r') : '') : val('wa_r');
+      await run(e.currentTarget, () => api('wlAction', { action: act, row: w.row, name: w.name, nid: w.nid, newDate: act === 'reschedule' ? isoToDmy(val('wa_d')) : '', reason, refused: rs === 'رافض العملية' }));
+      closeModal(); toast('انحفظ بقائمة الانتظار'); S.wl = null; viewOps();
+    };
+  });
+}
+function wlBookSheet() {
+  modal(`<h2>حجز عملية</h2><div class="mut" style="font-size:12.5px">بينضاف لقائمة الانتظار بنفس شكل الفورم</div>
+    ${field('الاسم', 'wb_n', { req: true })}<div class="two">${field('العمر', 'wb_a', { mode: 'numeric' })}${field('رقم الهوية', 'wb_id', { mode: 'numeric' })}</div>
+    ${field('رقم الجوال', 'wb_m', { req: true, mode: 'tel' })}${field('التشخيص', 'wb_dx', { req: true, ltr: true })}${field('العملية', 'wb_s', { req: true, ltr: true, list: 'wb_procs' })}
+    <datalist id="wb_procs">${[...Object.keys(window.ENT_PROC_CODE || {}), ...(window.ENT_PROC_ALL || []).flatMap(x => (x[1] || []).map(y => y[1]))].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="two">${field('الجراح / الفريق', 'wb_by', { ph: 'Dr. ...' })}${field('موعد العملية (اختياري)', 'wb_d', { type: 'date' })}</div>
+    <label class="row" style="gap:6px;margin-top:8px;font-size:13px"><input type="checkbox" id="wb_w"> وفد</label>
+    ${field('ملاحظات', 'wb_nt', { type: 'textarea', rows: 2 })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="wb_save">حجز</button></div>`, () => {
+    $('#wb_save').onclick = async e => {
+      if (!needAll([['wb_n', 'الاسم'], ['wb_m', 'الجوال'], ['wb_dx', 'التشخيص'], ['wb_s', 'العملية']])) return;
+      if (val('wb_id') && !nidOk(val('wb_id'))) { toast('رقم الهوية لازم يكون 9 أرقام', true); return; }
+      if (!mobileOk(val('wb_m'))) { toast('رقم الجوال لازم يكون 10 أرقام', true); return; }
+      await run(e.currentTarget, () => api('wlAdd', { name: val('wb_n'), age: val('wb_a'), nid: val('wb_id'), mobile: val('wb_m'), dx: val('wb_dx'), surgery: val('wb_s'), surgeon: val('wb_by'), date: val('wb_d') ? isoToDmy(val('wb_d')) : '', wafd: $('#wb_w').checked, notes: val('wb_nt') }));
+      closeModal(); toast('انضاف لقائمة الانتظار'); S.wl = null; viewOps();
+    };
+  });
 }
 function opCard(p) {
   const c = p.cells, al = alertsOf(p);
