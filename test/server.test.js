@@ -292,4 +292,18 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     assert.equal(call('ward').doctors.length, n0);
   });
 }
+
+{
+  // a resident cuts a row out of INPATIENT by hand and pastes it at the end of the DB
+  const inS = g.__books[SID].sheets['INPATIENT'], dbs = g.__books[SID].sheets['ENT DATABASE'];
+  const i = inS.data.findIndex((r, k) => k > 1 && /^p[0-9a-z]{9,}$/.test(r[25] || '') && r[8]);
+  const row = inS.data[i].slice(); const name = row[0];
+  inS.data[i] = new Array(26).fill('');
+  const at = g.lastDataRow_(dbs) + 1; dbs._ensure(at, 30); dbs.data[at - 1] = row.concat(new Array(4).fill(''));
+  g.archiveIntegrity_(); g.cleanEmptySubHeaders_();
+  t('pasted INPATIENT-layout row is moved to the DB columns', () => {
+    const r = dbs.data[at - 1]; assert.equal(r[0], name); assert.equal(r[13], row[8]); assert.equal(r[20], row[10]); assert.equal(r[21], row[11]); assert.equal(r[28], row[25]); assert.equal(r[25], '');
+  });
+  t('the empty row left in INPATIENT is removed', () => assert(!inS.data.slice(2, inS.getLastRow()).some(r => !(r || []).some(v => String(v || '').trim()))));
+}
 console.log(`\n${n} tests passed`);

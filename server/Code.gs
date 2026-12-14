@@ -296,20 +296,21 @@ function readInpatient_() {
   var last = sh.getLastRow();
   if (last < 3) return { sh: sh, rows: [] };
   var vals = sh.getRange(1, 1, last, IN_COLS).getDisplayValues();
-  var out = [], section = null, sub = null, fixIds = [];
+  var out = [], section = null, sub = null, fixIds = [], blanks = [];
   for (var i = 2; i < vals.length; i++) {        // from sheet row 3
     var r = vals[i], a = String(r[0]).trim(), rowNo = i + 1;
     var sec = sectionOf_(a, r);
     if (sec) { section = sec; sub = null; out.push({ row: rowNo, type: 'header', section: sec, title: a }); continue; }
     if (isSubHeader_(a, r)) { sub = a; out.push({ row: rowNo, type: 'sub', section: section, title: a, date: dateInText_(a) }); continue; }
-    if (!a && rowEmpty_(r)) continue;
+    if (!a && rowEmpty_(r)) { if (!String(r[C.APPID - 1] || '').trim()) blanks.push(rowNo); continue; }
     if (/^لا يوجد/.test(a)) { out.push({ row: rowNo, type: 'empty', section: section, title: a }); continue; }
     var id = r[C.APPID - 1];
     if (!id) { id = newId_(); fixIds.push([rowNo, id]); }
     out.push({ row: rowNo, type: 'patient', section: section, sub: sub, id: id, cells: r.slice(0, 25) });
   }
   fixIds.forEach(function (f) { sh.getRange(f[0], C.APPID).setValue(f[1]); });
-  return { sh: sh, rows: out };
+  var lastUsed = out.length ? out[out.length - 1].row : 0;
+  return { sh: sh, rows: out, blanks: blanks.filter(function (b) { return b < lastUsed; }) };
 }
 
 function sectionOf_(a, r) {
@@ -847,7 +848,36 @@ function verifyDbRow_(db, row, out) {
 }
 function colLetter_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 /** Re-checks every archived discharge against its backup and fills back anything that went missing. */
+/* A row cut from INPATIENT and pasted into ENT DATABASE by hand keeps the INPATIENT layout (dx in I, notes in K,
+   plan in L, surgeries in O, APP ID in Z). Recognised by the APP ID sitting in Z with AC empty; moved to the right
+   columns. Nothing is dropped: every value lands in its DB column. */
+function fixPastedDbRows_() {
+  var db = sheet_(CFG.DB), last = lastDataRow_(db), fixed = [];
+  if (last < 2) return fixed;
+  var from = Math.max(2, last - 60), vals = db.getRange(from, 1, last - from + 1, DB_COLS).getDisplayValues();
+  vals.forEach(function (v, i) {
+    if (!/^p[0-9a-z]{9,}$/.test(String(v[C.APPID - 1]).trim()) || String(v[D.APPID - 1]).trim()) return;
+    var out = new Array(DB_COLS).fill('');
+    out[D.NAME - 1] = v[C.NAME - 1]; out[D.MOBILE - 1] = v[C.MOBILE - 1]; out[D.DOB - 1] = v[C.DOB - 1]; out[D.AGE - 1] = v[C.AGE - 1];
+    out[D.GENDER - 1] = v[C.GENDER - 1]; out[D.WARD - 1] = v[C.WARD - 1]; out[D.DOA - 1] = v[C.DOA - 1]; out[D.ID - 1] = v[C.ID - 1];
+    out[D.HX - 1] = v[C.HX - 1]; out[D.LABS - 1] = v[C.LABS - 1]; out[D.IMAGING - 1] = v[C.IMAGING - 1]; out[D.DX - 1] = v[C.DX - 1];
+    out[D.ADMBY - 1] = v[C.ADMBY - 1]; out[D.SURG - 1] = v[C.SURG - 1]; out[D.BIOPSY - 1] = v[C.BIOPSY - 1]; out[D.RESULT - 1] = v[C.RESULT - 1];
+    out[D.CULTURE - 1] = v[C.CULTURE - 1];
+    out[D.OTHER - 1] = [v[C.OTHER - 1], v[C.MEDS - 1] ? 'Medications:\n' + v[C.MEDS - 1] : ''].filter(String).join('\n');
+    out[D.PROGRESS - 1] = v[C.PROGRESS - 1]; out[D.PLAN - 1] = v[C.PLAN - 1]; out[D.DISTO - 1] = v[C.DISTO - 1]; out[D.DISDATE - 1] = v[C.DISDATE - 1];
+    out[D.NOTES - 1] = [v[C.NOTES - 1], v[C.LP - 1]].filter(String).join('\n');
+    out[D.APPID - 1] = String(v[C.APPID - 1]).trim();
+    var r = from + i;
+    fitValidation_(db, r, out);
+    db.getRange(r, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
+    fixed.push(out[0] + ' (row ' + r + ')');
+  });
+  if (fixed.length) log_({ name: 'تلقائي' }, 'archive layout fixed', '', 'pasted from INPATIENT by hand: ' + fixed.join('; '));
+  return fixed;
+}
+
 function archiveIntegrity_() {
+  try { fixPastedDbRows_(); } catch (e) {}
   var bsh = SpreadsheetApp.openById(CFG.SHEET_ID).getSheetByName('APP_BACKUP');
   if (!bsh || bsh.getLastRow() < 2) return [];
   var db = sheet_(CFG.DB), last = db.getLastRow();
@@ -995,6 +1025,8 @@ function cleanEmptySubHeaders_() {
     var nx = rows[i + 1];
     if (!nx || nx.type !== 'patient' || nx.sub !== rows[i].title) del.push(rows[i].row);
   }
+  // empty rows left inside the sections (e.g. after a row was cut out by hand)
+  del = del.concat(data.blanks || []);
   del.sort(function (a, b) { return b - a; }).forEach(function (r) { data.sh.deleteRow(r); });
 }
 
