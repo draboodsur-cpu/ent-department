@@ -280,4 +280,16 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     const r = wl.find(r => r[1] === 'وليد سامي جبر'); assert.equal(r[11], '12/14/2026'); assert.match(r[12], /Rescheduled 13\/12 → 14\/12/);
   });
 }
+
+{
+  const w = call('ward');
+  t('doctor list = members + visiting surgeon', () => { assert(w.doctors.includes('د. عبد الهادي صيام')); assert(w.doctors.includes('Dr. Shihab')); });
+  t('a new name typed with "آخر" joins the list once', () => {
+    const w2 = call('ward'); const n0 = w2.doctors.length;
+    assert(w2.doctors.includes('Dr. X'));   // surgeon typed in earlier op tests
+    const pid = w2.patients[0].id;
+    call('note', { id: pid, date: '12/12/2026', text: 'sig test', by: 'dr. x' });
+    assert.equal(call('ward').doctors.length, n0);
+  });
+}
 console.log(`\n${n} tests passed`);

@@ -340,8 +340,31 @@ function ward_() {
   return {
     now: now_(), today: today_(), meetingEnd: CFG.MEETING_END, meetingDays: CFG.MEETING_DAYS,
     layout: data.rows.filter(function (x) { return x.type !== 'patient'; }),
-    patients: patients, tasks: tasks
+    patients: patients, tasks: tasks, doctors: doctors_()
   };
+}
+
+/* One list of doctor names for every signature / surgeon / assistant field, so the same doctor is always written
+   the same way: the app's members + names added with "آخر" (kept in APP_LISTS) + the visiting surgeon. */
+var DOC_LIST_ = '__doctors';
+function docKey_(n) { return norm_(n).toLowerCase().replace(/^(د\.?|dr\.?)\s*/i, '').replace(/[^\w\u0600-\u06FF]+/g, ' ').trim(); }
+function doctors_() {
+  var names = [], seen = {};
+  var add = function (n) { n = String(n || '').trim(); var k = docKey_(n); if (n && !seen[k]) { seen[k] = 1; names.push(n); } };
+  rows_(CFG.USERS).filter(function (x) { return String(x.active) === 'true'; }).forEach(function (x) { add(x.name); });
+  rows_(CFG.LISTS).filter(function (x) { return x.list === DOC_LIST_; }).forEach(function (x) { add(x.name); });
+  add(CFG.WAFD_SURGEON);
+  return names;
+}
+function rememberDoctors_(list, u) {
+  var known = {}; doctors_().forEach(function (n) { known[docKey_(n)] = 1; });
+  list.forEach(function (n) {
+    n = String(n || '').trim(); if (!n || n.length < 3) return;
+    var k = docKey_(n);
+    if (known[k]) return;
+    known[k] = 1;
+    sheet_(CFG.LISTS).appendRow([DOC_LIST_, k, n, '', u.name, today_()]);
+  });
 }
 
 /* ------------------------------------------------------------- admission */
@@ -395,6 +418,7 @@ function admit_(d, u) {
   if (d.waitlistRow) meta.waitlistRow = d.waitlistRow;
   if (d.category) meta.category = d.category;
   metaSet_(id, meta);
+  try { rememberDoctors_([d.admittedBy], u); } catch (e) {}
   log_(u, 'admit', d.name, section + ' / ' + d.dx);
   return { id: id };
 }
@@ -511,6 +535,7 @@ function note_(d, u) {
   if (d.cultureSent) { m.cultureSent = date; }
   m.lastNote = date;
   metaSet_(d.id, m);
+  try { rememberDoctors_([d.by], u); } catch (e) {}
   log_(u, 'note', f.name, text.slice(0, 120));
   return true;
 }
@@ -653,6 +678,7 @@ function operation_(d, u) {
   delete m.opCancelled;
   metaSet_(d.id, m);
   if (m.waitlistRow || f.section === 'wafd' || f.section === 'ops') { try { markWaitlistDone_(f.cells, d.date, m.waitlistRow, f.section === 'wafd' ? d.surgeon : 'القسم'); } catch (e) { log_(u, 'waitlist mark failed', f.name, String(e)); } }
+  try { rememberDoctors_([d.surgeon].concat(String(d.assistant || '').split(/[,،]/)), u); } catch (e) {}
   log_(u, 'operation', f.name, line);
   return true;
 }
@@ -1036,7 +1062,7 @@ function database_() {
   var sh = sheet_(CFG.DB), last = lastDataRow_(sh);
   if (last < 2) return { rows: [] };
   var vals = sh.getRange(2, 1, last - 1, DB_COLS).getDisplayValues();
-  var lists = rows_(CFG.LISTS);
+  var lists = rows_(CFG.LISTS).filter(function (x) { return x.list !== DOC_LIST_; });
   var imgs = imagesAll_();
   var rows = [];
   vals.forEach(function (r, i) {

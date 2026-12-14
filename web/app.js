@@ -555,6 +555,7 @@ function needAll(list) {
     const el = document.getElementById(id), e = document.getElementById(id + '_e');
     const bad = !el || !String(el.value).trim();
     if (el) el.classList.toggle('err', bad);
+    const sel = document.getElementById(id + '_s'); if (sel) sel.classList.toggle('err', bad);
     if (e) { e.textContent = msg; e.classList.toggle('hide', !bad); }
     if (bad) ok = false;
   });
@@ -576,7 +577,7 @@ function noteSheet(p) {
     <div class="chk" style="margin-top:8px">${['Afebrile', 'Vitally stable', 'No new complaints', 'Tolerating oral diet', 'No active bleeding', 'Wound clean', 'Pain controlled'].map(x => `<button type="button" class="chip" data-ins="${x}">${x}</button>`).join('')}</div>
     ${field('تحديث الخطة (اختياري)', 'n_plan', { ltr: true, ph: 'e.g. Repeat CBC tomorrow' })}
     <div class="two">${field('Labs اليوم (اختياري)', 'n_labs', { ltr: true, ph: 'WBC 9, Hb 12' })}${field('Culture (اختياري)', 'n_cul', { ltr: true, ph: 'Pus culture sent' })}</div>
-    ${field('اسم الدكتور اللي فحص (اختياري)', 'n_by', { ph: 'Dr. ...' })}
+    ${docPicker('اسم الدكتور اللي فحص (اختياري)', 'n_by', { value: S.me ? S.me.name : '' })}
     <div class="foot"><button class="btn b-pri" style="width:100%" id="n_save">حفظ الملاحظة</button></div>`, () => {
     document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { const t = $('#n_text'); t.value = t.value.replace(/\s*$/, '') + (t.value.trim() ? ', ' : '') + b.dataset.ins.toLowerCase().replace(/^./, s => t.value.trim() ? s : s.toUpperCase()); t.focus(); });
     $('#n_save').onclick = async e => {
@@ -685,17 +686,36 @@ function opFields(p, prefix) {
       ${(window.ENT_PROC_ALL || []).map(([g, l]) => `<div class="mut" style="font-size:11px;font-weight:700;margin:8px 2px 4px">ICD-9 · ${esc(g)}</div><div class="chk">${l.map(([cd, n]) => `<button type="button" class="chip ltr" data-proc="${esc(n + ' (ICD-9 ' + cd + ')')}">${esc(n)} <small class="mut">${esc(cd)}</small></button>`).join('')}</div>`).join('')}</div>
     <div class="errt hide" id="${prefix}_procs_e">اختار عملية وحدة على الأقل</div>
     <div class="two">${field('تاريخ العملية', prefix + '_date', { type: 'date', value: dmyToIso(sd && sd <= today() ? fmt(sd) : todayStr()), req: true })}${field('التخدير', prefix + '_an', { type: 'select', options: [['GA', 'GA'], ['LA', 'LA'], ['Sedation', 'Sedation'], ['', '—']], value: 'GA' })}</div>
-    <div class="two">${field('الجراح', prefix + '_sur', { req: true, ph: 'Dr. ...', list: 'docs' })}${field('المساعد', prefix + '_as', { ph: 'Dr. ...', list: 'docs' })}</div>
+    <div class="two">${docPicker('الجراح', prefix + '_sur', { req: true })}${docPicker('المساعد', prefix + '_as')}</div>
     ${field('Findings / ملاحظات (اختياري)', prefix + '_find', { type: 'textarea', ltr: true, rows: 3 })}
     <div class="lab">انعمل Biopsy / أخذت عينة للـ Histopathology؟<span class="req">*</span></div>${yn(prefix + '_bx')}
     <div id="${prefix}_bxw" class="hide">${field('العينة (Specimen)', prefix + '_spec', { ltr: true, req: true, ph: 'e.g. Rt VC lesion' })}</div>
     <datalist id="docs">${doctorNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 }
 function doctorNames() {
-  const s = new Set();
-  (S.ward ? S.ward.patients : []).forEach(p => String(p.cells[K.ADMBY]).split(/[,،]/).forEach(x => { x = x.trim(); if (x) s.add(x); }));
+  const s = new Set((S.ward && S.ward.doctors) || []);
   if (S.me) s.add(S.me.name);
-  return [...s].slice(0, 40);
+  return [...s].sort((a, b) => a.localeCompare(b, 'ar'));
+}
+/* A doctor chooser: pick from the department list, or "آخر" to type a new name (it joins the list for next time).
+   The chosen name is kept in the hidden input #id, so val(id) and needAll work as with a normal field. */
+function docPicker(label, id, opts = {}) {
+  const names = doctorNames(), v = String(opts.value || '').trim();
+  const known = names.find(n => norm(n) === norm(v));
+  return `<div><div class="lab">${esc(label)}${opts.req ? '<span class="req">*</span>' : ''}</div>
+    <select class="inp" data-docp="${id}" id="${id}_s"><option value="">— اختار —</option>${names.map(n => `<option ${known === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__other" ${v && !known ? 'selected' : ''}>آخر (اكتب الاسم)</option></select>
+    <input class="inp ${v && !known ? '' : 'hide'}" data-docp="${id}" id="${id}_o" style="margin-top:6px" placeholder="Dr. ..." value="${v && !known ? esc(v) : ''}">
+    <input type="hidden" id="${id}" value="${esc(known || v)}"><div class="errt hide" id="${id}_e"></div></div>`;
+}
+document.addEventListener('change', docpSync, true); document.addEventListener('input', docpSync, true);
+function docpSync(e) {
+  const id = e.target && e.target.dataset && e.target.dataset.docp; if (!id) return;
+  const sel = document.getElementById(id + '_s'), oth = document.getElementById(id + '_o'), hid = document.getElementById(id);
+  const other = sel.value === '__other';
+  oth.classList.toggle('hide', !other);
+  if (other && e.target === sel) oth.focus();
+  hid.value = other ? oth.value.trim() : sel.value;
+  sel.classList.remove('err'); const er = document.getElementById(id + '_e'); if (er) er.classList.add('hide');
 }
 function bindOpFields(prefix) {
   const sel = new Set();
@@ -843,7 +863,7 @@ function viewAdmit() {
       <div class="two">${field('رقم الهوية', 'a_nid', { value: d.nid, mode: 'numeric', req: true })}${field('الجوال', 'a_mobile', { value: d.mobile, mode: 'tel', req: true })}</div>
       <div class="two">${field('تاريخ الميلاد', 'a_dob', { value: d.dob, ph: 'سنة أو تاريخ' })}${field('القسم / الغرفة', 'a_ward', { req: true, value: d.ward, list: 'wards' })}</div>
       <datalist id="wards">${[...new Set(S.ward.patients.map(p => p.cells[K.WARD]).filter(Boolean).concat(['جراحة رجال', 'جراحة حريم', 'جراحة ميداني', 'أطفال', 'ICU', 'عناية متوسطة', 'PICU', 'NICU']))].map(w => `<option value="${esc(w)}">`).join('')}</datalist>
-      <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || todayStr()), req: true })}${field('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
+      <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || todayStr()), req: true })}${docPicker('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
       <div id="a_opw" class="${['ops', 'wafd'].includes(d.section) ? '' : 'hide'}"><div class="two">${field('تاريخ العملية', 'a_opdate', { type: 'date', value: dmyToIso(d.opDate || ''), req: true })}${field('العملية', 'a_opname', { ltr: true, value: d.opName, req: true, ph: 'FESS' })}</div></div>`;
   } else if (st === 2) {
     body = `${dxPicker('a_dx', d.dx)}
@@ -1157,7 +1177,7 @@ function wlBookSheet() {
     ${field('الاسم', 'wb_n', { req: true })}<div class="two">${field('العمر', 'wb_a', { mode: 'numeric' })}${field('رقم الهوية', 'wb_id', { mode: 'numeric' })}</div>
     ${field('رقم الجوال', 'wb_m', { req: true, mode: 'tel' })}${field('التشخيص', 'wb_dx', { req: true, ltr: true })}${field('العملية', 'wb_s', { req: true, ltr: true, list: 'wb_procs' })}
     <datalist id="wb_procs">${[...Object.keys(window.ENT_PROC_CODE || {}), ...(window.ENT_PROC_ALL || []).flatMap(x => (x[1] || []).map(y => y[1]))].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-    <div class="two">${field('الجراح / الفريق', 'wb_by', { ph: 'Dr. ...' })}${field('موعد العملية (اختياري)', 'wb_d', { type: 'date' })}</div>
+    <div class="two">${docPicker('الجراح / الفريق', 'wb_by')}${field('موعد العملية (اختياري)', 'wb_d', { type: 'date' })}</div>
     <label class="row" style="gap:6px;margin-top:8px;font-size:13px"><input type="checkbox" id="wb_w"> وفد</label>
     ${field('ملاحظات', 'wb_nt', { type: 'textarea', rows: 2 })}
     <div class="foot"><button class="btn b-pri" style="width:100%" id="wb_save">حجز</button></div>`, () => {
