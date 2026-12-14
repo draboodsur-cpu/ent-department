@@ -911,7 +911,9 @@ function admitFormatErrors(d) {
   if (d.mobile && !mobileOk(d.mobile)) out.push(['a_mobile', 'رقم الجوال لازم يكون 10 أرقام (مثلاً 0599123456)، ولو أكتر من رقم افصل بينهم بـ /']);
   if (d.age && !/^\d{1,3}(\.\d)?\s*(y|yr|yrs|years?|m|mo|months?|d|days?|سنة|سنوات|شهر|شهور|أشهر|يوم|أيام)?$/i.test(String(d.age).trim())) out.push(['a_age', 'العمر رقم (ولو طفل اكتب مثلاً 8 months)']);
   const doa = pd(d.doa), op = pd(d.opDate);
-  if (doa && t && doa > t) out.push(['a_doa', 'تاريخ الدخول ما بصير يكون بالمستقبل']);
+  const opSec = ['ops', 'wafd'].includes(d.section);
+  if (doa && t && doa > t && !opSec) out.push(['a_doa', 'تاريخ الدخول ما بصير يكون بالمستقبل. إذا المريض جاي لعملية بكرة، اختار نوع الدخول "حالات العمليات" أو "الوفد" فوق']);
+  if (doa && op && opSec && doa > op) out.push(['a_doa', 'تاريخ الدخول بعد تاريخ العملية']);
   if (op && doa && op < doa) out.push(['a_opdate', 'تاريخ العملية قبل تاريخ الدخول']);
   return out;
 }

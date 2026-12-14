@@ -205,7 +205,8 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('same patient cannot be admitted twice', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'سامي  وليد حسن', nid: '401234567', mobile: '0599111222', opDate: '13/12/2026' }), T).error, /موجود بالقسم/));
   t('ID must be 9 digits', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '12345', mobile: '0599111222', opDate: '13/12/2026' }), T).error, /9 أرقام/));
   t('mobile must be a phone number', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '402222222', mobile: 'لا يوجد', opDate: '13/12/2026' }), T).error, /الجوال/));
-  t('admission date cannot be in the future', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '402222222', mobile: '0599111222', doa: '20/12/2026', opDate: '21/12/2026' }), T).error, /المستقبل/));
+  t('admission date cannot be in the future (department case)', () => assert.match(g.call('admit', Object.assign({}, base, { section: 'new', name: 'x y', nid: '402222222', mobile: '0599111222', doa: '20/12/2026' }), T).error, /المستقبل/));
+  t('surgery case can be registered for a future admission', () => assert(g.call('admit', Object.assign({}, base, { name: 'قادم بكرة', nid: '402222223', mobile: '0599111224', doa: '13/12/2026', opDate: '13/12/2026', opName: 'FESS' }), T).ok));
   t('op date before admission refused at admit', () => assert.match(g.call('admit', Object.assign({}, base, { name: 'x y', nid: '402222222', mobile: '0599111222', doa: '12/12/2026', opDate: '10/12/2026' }), T).error, /قبل تاريخ الدخول/));
   const rowOf = () => IN().find(r => r[0] === 'سامي وليد حسن');
   call('note', { id: w1.id, text: 'Same note twice.' }); call('note', { id: w1.id, text: 'Same note twice.' });

@@ -354,7 +354,9 @@ function admit_(d, u) {
   checkIdMobile_(d.nid, d.mobile);
   var doa = d.doa || today_(), doaT = parseDate_(doa);
   if (!doaT) throw new Error('تاريخ الدخول مش مفهوم');
-  if (doaT > parseDate_(today_())) throw new Error('تاريخ الدخول ما بصير يكون بالمستقبل');
+  var opSec = section === 'ops' || section === 'wafd';
+  // a surgery case can be registered ahead of time (coming tomorrow for tomorrow's / the next day's list)
+  if (doaT > parseDate_(today_()) && !opSec) throw new Error('تاريخ الدخول ما بصير يكون بالمستقبل. إذا المريض جاي لعملية، اختار "حالات العمليات" أو "الوفد"');
   if (d.opDate) { var opT = parseDate_(d.opDate); if (!opT) throw new Error('تاريخ العملية مش مفهوم'); if (opT < doaT) throw new Error('تاريخ العملية قبل تاريخ الدخول'); }
   var data = readInpatient_(), sh = data.sh;
   var nidN = String(d.nid).replace(/\D/g, ''), nameN = norm_(d.name);
