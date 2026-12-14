@@ -250,6 +250,19 @@ function alertsOf(p) {
   return out;
 }
 
+/* ---------------------------------------------------------------- apps bar (shared with MCQ / OSCE / Residency) */
+const APPS_BAR = [
+  ['MCQ', 'https://ent-bank-abdalhadi.dr-abood-sur.workers.dev'],
+  ['OSCE', 'https://ent-osce.dr-abood-sur.workers.dev'],
+  ['Residency', 'https://draboodsur-cpu.github.io/ENT-GAZA-Residency-/'],
+  ['Cases', '']
+];
+function appsBar() {
+  return `<nav class="appsbar" data-nt dir="ltr">${APPS_BAR.map(([t, u]) => u
+    ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>`
+    : `<span class="on" aria-current="page">${t}</span>`).join('')}</nav>`;
+}
+
 /* ---------------------------------------------------------------- shell */
 function navItems() {
   const items = [['ward', 'المرضى', 'pts'], ['meeting', 'الاجتماع', 'meet'], ['ops', 'العمليات', 'or'], ['biopsy', 'Biopsy', 'bx'], ['db', 'الأرشيف', 'db']];
@@ -264,7 +277,7 @@ function shell(active, inner, opts = {}) {
     <div class="me"><a href="#logout" style="padding:6px 0;color:rgba(255,255,255,.7)">تسجيل خروج</a></div></nav>`;
   const tab = `<div class="tabbar">${[['ward', 'المرضى', 'pts'], ['meeting', 'الاجتماع', 'meet'], ['ops', 'العمليات', 'or'], ['biopsy', 'Biopsy', 'bx'], ['more', 'المزيد', 'more']]
     .map(([k, t, i]) => `<a href="#${k}" class="${active === k || (k === 'more' && ['db', 'tasks', 'admin', 'more'].includes(active)) ? 'on' : ''}">${ICON[i]}${t}</a>`).join('')}</div>`;
-  $('#app').innerHTML = `<div class="shell">${side}<main class="main"><div class="page">${inner}</div></main></div>${tab}${opts.after || ''}`;
+  $('#app').innerHTML = `${appsBar()}<div class="shell">${side}<main class="main"><div class="page">${inner}</div></main></div>${tab}${opts.after || ''}`;
 }
 
 /* ---------------------------------------------------------------- login */
@@ -274,7 +287,7 @@ function langSwitch() {
 }
 function bindLang() { document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => window.ENT_I18N && ENT_I18N.set(b.dataset.lang)); }
 function viewLogin(err) {
-  $('#app').innerHTML = `<div class="login"><form class="box" id="lf">
+  $('#app').innerHTML = `${appsBar()}<div class="login"><form class="box" id="lf">
     <div class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
     <div style="font-size:20px;font-weight:700">قسم الأنف والأذن والحنجرة</div>
     <div class="mut" style="margin:4px 0 18px;font-size:13px">ادخل كود الدخول الشخصي تبعك</div>
