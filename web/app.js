@@ -1024,11 +1024,14 @@ function renderMeeting() {
       ${planUpdates(c[K.PLAN]).slice(-2).map(x => `<div class="ltr mut" style="font-size:13px;margin-top:3px;padding-left:14px">${esc(x)}</div>`).join('')}
       <div class="cols">
         <div>
-          <div class="mut" style="font-size:11.5px;font-weight:700;margin-top:14px">${cur.g === 'new' ? 'HISTORY & EXAMINATION' : 'آخر ملاحظة'}</div>
-          <div class="note ltr" style="margin-top:4px">${esc(cur.g === 'new' && !notes.length ? c[K.HX] : (notes[0] || c[K.HX] || '—'))}</div>
-          ${notes[1] ? `<div class="note ltr old" style="margin-top:8px">${esc(notes[1].slice(0, 260))}${notes[1].length > 260 ? '…' : ''}</div>` : ''}
+          <div class="mut" style="font-size:11.5px;font-weight:700;margin-top:14px">HISTORY & EXAMINATION</div>
+          <div class="note ltr" style="margin-top:4px;color:#54196f;font-weight:600">${esc(c[K.HX] || '—')}</div>
+          ${notes.length ? `<div class="mut" style="font-size:11.5px;font-weight:700;margin-top:14px">DAILY PROGRESS</div>
+            <div class="note ltr" style="margin-top:4px">${esc(notes[0])}</div>
+            ${notes[1] ? `<div class="note ltr old" style="margin-top:8px">${esc(notes[1].slice(0, 300))}${notes[1].length > 300 ? '…' : ''}</div>` : ''}` : ''}
           ${al.length ? `<div class="pills" style="margin-top:12px">${al.map(a => `<span class="pill ${a.c}" style="font-size:12.5px">${esc(a.t)}</span>`).join('')}</div>` : ''}
-          <div class="ltr" style="font-size:13px;margin-top:12px;line-height:1.7">${[['Labs', lastLine(c[K.LABS])], ['Imaging', lastLine(c[K.IMAGING])], ['Culture', lastLine(c[K.CULTURE])], ['Biopsy', c[K.BIOPSY]], ['Meds', String(c[K.MEDS]).split('\n').map(s => s.replace(/^\s*-\s*/, '').trim()).filter(Boolean).join(' · ')]].filter(x => x[1]).map(x => `<b>${x[0]}:</b> ${esc(x[1])}`).join('<br>')}</div>
+          <div class="ltr meetinfo" style="font-size:13px;margin-top:12px;line-height:1.7">${[['Surgeries', c[K.SURG]], ['Labs', c[K.LABS]], ['Imaging', c[K.IMAGING]], ['Culture / Abx', c[K.CULTURE]], ['Biopsy', c[K.BIOPSY]], ['Result', c[K.RESULT]], ['Meds', String(c[K.MEDS]).split('\n').map(s => s.replace(/^\s*-\s*/, '').trim()).filter(Boolean).join(' · ')], ['Other tx', c[K.OTHER]], ['Notes', c[K.NOTES]]]
+            .filter(x => String(x[1] || '').trim()).map(x => `<div style="margin-top:4px"><b>${x[0]}:</b> <span style="white-space:pre-line">${esc(String(x[1]).trim())}</span></div>`).join('')}</div>
         </div>
         <div>
           <div class="row" style="justify-content:space-between;margin-top:14px"><span class="mut" style="font-size:11.5px;font-weight:700">الصور (${imgs.length})</span><label class="btn sm b-soft" style="height:32px">＋ إضافة صورة<input type="file" accept="image/*" capture="environment" id="m_img" hidden></label></div>
