@@ -1151,7 +1151,7 @@ function database_() {
   return { rows: rows, lists: lists };
 }
 
-var DB_EDITABLE = { category: D.CATEGORY, outcome: D.OUTCOME, notes: D.NOTES, result: D.RESULT, dx: D.DX };
+var DB_EDITABLE = { category: D.CATEGORY, outcome: D.OUTCOME, notes: D.NOTES, result: D.RESULT, dx: D.DX, disdate: D.DISDATE, disto: D.DISTO };
 
 function dbEdit_(d, u) {
   var sh = sheet_(CFG.DB), r = Number(d.row);
@@ -1159,6 +1159,14 @@ function dbEdit_(d, u) {
   if (norm_(cur[0]) !== norm_(d.name)) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
   var key = cur[D.APPID - 1];
   if (!key) { key = newId_(); sh.getRange(r, D.APPID).setValue(key); }
+  if (d.fields && d.fields.disdate) {
+    var dd = parseDate_(d.fields.disdate), doa = parseDate_(cur[D.DOA - 1]);
+    if (!dd) throw new Error('تاريخ الخروج مش مفهوم');
+    if (dd > parseDate_(today_())) throw new Error('تاريخ الخروج ما بصير يكون بالمستقبل');
+    if (doa && dd < doa) throw new Error('تاريخ الخروج قبل تاريخ الدخول');
+    d.fields.disdate = longDate_(d.fields.disdate);
+    sh.getRange(r, D.DISDATE).setNumberFormat('@');
+  }
   Object.keys(d.fields || {}).forEach(function (k) { if (DB_EDITABLE[k]) setFit_(sh, r, DB_EDITABLE[k], d.fields[k]); });
   log_(u, 'db edit', cur[0], Object.keys(d.fields || {}).join(', '));
   return { key: key };

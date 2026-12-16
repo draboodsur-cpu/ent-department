@@ -328,4 +328,13 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     t('cancel of a department case leaves the waitlist untouched', () => { assert(!call('ward').patients.some(x => x.id === n0.id)); assert.equal(wl.length, wlLen); });
   }
 }
+{
+  // archive rows pasted by hand (no discharge date / outcome) can be completed from the archive
+  const db = call('database'); const r = db.rows.filter(x => /^p[0-9a-z]{9,}$/.test(x.c[28]) && !x.c[23]).pop();
+  if (r) {
+    t('archive completion refuses a future discharge date', () => assert(/المستقبل/.test(fail('dbEdit', { row: r.row, name: r.c[0], fields: { disdate: '20/12/2026', outcome: 'Improved' } }))));
+    call('dbEdit', { row: r.row, name: r.c[0], fields: { disdate: '13/12/2026', disto: 'Home', outcome: 'Improved' } });
+    t('archive completion writes discharge date, destination and outcome', () => { const x = call('database').rows.find(y => y.row === r.row); assert.equal(x.c[23], '13/12/2026'); assert.equal(x.c[22], 'Home'); assert.equal(x.c[26], 'Improved'); });
+  } else t('archive completion test row exists', () => assert.fail('no incomplete row in fixture'));
+}
 console.log(`\n${n} tests passed`);

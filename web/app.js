@@ -1353,8 +1353,12 @@ function dbEffDates() {
 }
 function dbDate(r) { return dbEffDates().get(r.row) || null; }
 function dbDx(r) { return r.c[DB.DX] || r.c[DB.HX - 0] && '' || ''; }
+/* An app-era archive row (has an APP ID) with no discharge date or outcome: usually a row cut from INPATIENT and
+   pasted into the archive by hand instead of using "خروج". Shown so the team completes it here. */
+const dbIncomplete = r => /^p[0-9a-z]{9,}$/.test(String(r.c[DB.APPID] || '').trim()) && (!String(r.c[DB.DISDATE] || '').trim() || !String(r.c[DB.OUTCOME] || '').trim());
 function renderDb() {
   const Q = S.dbq, rows = S.db.rows;
+  const nInc = rows.filter(dbIncomplete).length;
   const lists = {}; (S.db.lists || []).forEach(l => (lists[l.list] = lists[l.list] || []).push(l));
   const years = [...new Set(rows.map(r => { const d = dbDate(r); return d ? d.getFullYear() : null; }).filter(Boolean))].sort((a, b) => b - a);
   const cats = categories();
@@ -1366,6 +1370,7 @@ function renderDb() {
     if (Q.list && !(lists[Q.list] || []).some(l => l.patient === r.key)) return false;
     if (Q.outcome && !String(r.c[DB.OUTCOME]).startsWith(Q.outcome)) return false;
     if (Q.cat && r.c[DB.CATEGORY] !== Q.cat) return false;
+    if (Q.inc && !dbIncomplete(r)) return false;
     if (Q.year) { const d = dbDate(r); if (!d || String(d.getFullYear()) !== Q.year) return false; }
     if (Q.bx === 'yes' && !(r.c[DB.BXDONE] === 'Yes' || r.c[DB.BIOPSY] || r.c[DB.RESULT])) return false;
     if (Q.bx === 'surg' && !r.c[DB.SURG]) return false;
@@ -1383,6 +1388,8 @@ function renderDb() {
   const selN = Object.keys(Q.sel).length;
   const html = `<div class="top"><div class="grow"><div class="k">ENT DATABASE · ${rows.length} حالة</div><h1>الأرشيف والأبحاث</h1></div></div>
     <div class="pad">
+    ${nInc ? `<div class="banner red" style="margin-bottom:10px"><b>⚠ ${nInc} حالات بالأرشيف بدون تاريخ خروج أو Outcome</b><div style="font-size:12px;margin-top:2px">غالباً انقلت باليد من الشيت بدل زر "خروج". افتح كل وحدة وكمّل بياناتها.</div>
+      <button class="btn sm ${Q.inc ? 'b-pri' : 'b-ghost'}" style="margin-top:6px" id="db_inc">${Q.inc ? 'عرض الكل' : 'اعرضهم بس'}</button></div>` : ''}
     <div class="search">${ICON.search}<input class="inp" id="db_q" placeholder="ابحث بأي إشي: اسم، تشخيص، عملية، نتيجة… (كلمات متعددة)" value="${esc(Q.q)}"></div>
     <div class="toolbar" style="margin-top:8px">
       <select class="inp" id="db_sort">${[['date-desc', 'الأحدث أول'], ['date-asc', 'الأقدم أول'], ['dx', 'حسب التشخيص'], ['cat', 'حسب التصنيف'], ['name', 'حسب الاسم']].map(([k, t]) => `<option value="${k}" ${Q.sort === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -1397,7 +1404,7 @@ function renderDb() {
       ${selN ? `<button class="btn sm b-pri" id="db_tolist">＋ ${selN} لقائمة بحث</button><button class="btn sm b-ghost" id="db_clr">إلغاء التحديد</button>` : '<span class="mut" style="font-size:12px">حدد حالات لتجمعها بقائمة بحث</span>'}
       <button class="btn sm b-ghost" id="db_csv">⬇ Excel</button>${Q.list && S.me.role === 'admin' ? `<button class="btn sm b-ghost" id="db_dellist" style="color:#b91c1c">حذف القائمة</button>` : ''}</div>
     <div class="card" style="overflow:hidden">${shown.map(r => `<div class="dbrow" data-r="${r.row}"><input type="checkbox" data-sel="${r.key}" ${Q.sel[r.key] ? 'checked' : ''}>
-      <div class="grow"><div class="row" style="justify-content:space-between"><b>${esc(r.c[0] || '—')}</b><span class="mut" style="font-size:11.5px">${esc(r.c[DB.DOA] || '')}${r.c[DB.DISDATE] ? ' → ' + esc(r.c[DB.DISDATE]) : ''}</span></div>
+      <div class="grow"><div class="row" style="justify-content:space-between"><b>${esc(r.c[0] || '—')}${dbIncomplete(r) ? ' <span class="pill p-red" style="font-size:10.5px">ناقص خروج</span>' : ''}</b><span class="mut" style="font-size:11.5px">${esc(r.c[DB.DOA] || '')}${r.c[DB.DISDATE] ? ' → ' + esc(r.c[DB.DISDATE]) : ''}</span></div>
       <span class="dx" style="text-align:left">${esc(r.c[DB.DX] || r.c[DB.HX].slice(0, 90))}</span>
       <div class="pills">${r.c[DB.CATEGORY] ? `<span class="pill p-blu">${esc(r.c[DB.CATEGORY])}</span>` : ''}${r.c[DB.OUTCOME] ? `<span class="pill ${/Death/.test(r.c[DB.OUTCOME]) ? 'p-red' : 'p-grn'}">${esc(r.c[DB.OUTCOME])}</span>` : ''}${r.c[DB.SURG] ? '<span class="pill p-vio">عملية</span>' : ''}${r.c[DB.BIOPSY] || r.c[DB.BXDONE] === 'Yes' ? '<span class="pill p-amb">Biopsy</span>' : ''}${r.c[DB.AGE] ? `<span class="pill p-gry">${esc(r.c[DB.AGE])}</span>` : ''}${r.images.length ? `<span class="pill p-gry">📷 ${r.images.length}</span>` : ''}</div></div></div>`).join('') || '<div class="empty">ما في نتائج</div>'}</div>
     ${pages > 1 ? `<div class="row" style="justify-content:center;margin:14px 0;gap:8px"><button class="btn sm b-ghost" id="db_pp" ${Q.page === 0 ? 'disabled' : ''}>→</button><span>${Q.page + 1} / ${pages}</span><button class="btn sm b-ghost" id="db_np" ${Q.page >= pages - 1 ? 'disabled' : ''}>←</button></div>` : ''}
@@ -1416,18 +1423,35 @@ function renderDb() {
   if ($('#db_clr')) $('#db_clr').onclick = () => { Q.sel = {}; renderDb(); };
   if ($('#db_dellist')) $('#db_dellist').onclick = async e => { if (!confirmInline(e.currentTarget)) return; await run(e.currentTarget, () => api('listRemove', { list: Q.list })); S.db = await api('database'); Q.list = ''; renderDb(); };
   $('#db_csv').onclick = () => exportCsv(list, Q.list || 'ENT-database');
+  if ($('#db_inc')) $('#db_inc').onclick = () => { Q.inc = !Q.inc; Q.page = 0; renderDb(); };
 }
 function confirmInline(btn) { if (btn.dataset.sure) return true; btn.dataset.sure = 1; btn.textContent = 'متأكد؟ اضغط كمان مرة'; return false; }
 function dbSheet(r) {
   const c = r.c;
   modal(`<h2>${esc(c[0])}</h2><div class="dx" style="text-align:left">${esc(c[DB.DX])}</div>
     <div class="mut" style="font-size:12px">صف ${r.row} بالـ ENT DATABASE</div>
+    ${dbIncomplete(r) ? `<div class="banner red" style="margin-top:8px"><b>بيانات الخروج ناقصة</b><div style="font-size:12px">المريض انحط بالأرشيف بدون تاريخ خروج أو Outcome.</div>
+      <div class="two">${field('تاريخ الخروج', 'dbx_d', { type: 'date', req: true, value: dmyToIso(c[DB.DISDATE] || '') })}${field('خرج إلى', 'dbx_to', { value: c[DB.DISTO] || 'Home' })}</div>
+      <div class="lab">الـ Outcome<span class="req">*</span></div><div class="chk" id="dbx_out">${OUTCOMES.map(o => `<button type="button" class="chip ar ${String(c[DB.OUTCOME]).startsWith(o.v) ? 'on' : ''}" data-xo="${o.v}">${o.t}</button>`).join('')}</div>
+      <div class="errt hide" id="dbx_out_e">اختار الـ Outcome</div>
+      <button class="btn b-red" style="width:100%;margin-top:10px" id="dbx_save">حفظ بيانات الخروج</button></div>` : ''}
     <div class="two">${field('التصنيف', 'dbc', { value: c[DB.CATEGORY], list: 'cats' })}${field('Outcome', 'dbo', { value: c[DB.OUTCOME], list: 'outs' })}</div>
     <datalist id="cats">${categories().map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="outs">${OUTCOMES.map(o => `<option value="${o.v}">`).join('')}</datalist>
     <button class="btn sm b-pri" style="margin-top:8px" id="dbsave">حفظ التصنيف</button>
     <div class="thumbs" style="margin-top:12px">${r.images.map(thumbHtml).join('')}<label class="thumb add">＋<input type="file" accept="image/*" id="dbimg" hidden></label></div>
     <div class="card blk"><table class="fieldtbl">${DB_LABELS.map((l, i) => c[i] && i !== DB.APPID ? `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>` : '').join('')}</table></div>`, () => {
     bindThumbs($('#ov'));
+    let xo = OUTCOMES.find(o => String(c[DB.OUTCOME]).startsWith(o.v)); xo = xo ? xo.v : '';
+    document.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => { xo = b.dataset.xo; document.querySelectorAll('[data-xo]').forEach(x => x.classList.toggle('on', x === b)); $('#dbx_out_e').classList.add('hide'); });
+    if ($('#dbx_save')) $('#dbx_save').onclick = async e => {
+      let ok = needAll([['dbx_d', 'اختار تاريخ الخروج']]);
+      if (!xo) { $('#dbx_out_e').classList.remove('hide'); ok = false; }
+      if (!ok) return;
+      const dd = isoToDmy(val('dbx_d'));
+      const res = await run(e.currentTarget, () => api('dbEdit', { row: r.row, name: c[0], fields: { disdate: dd, disto: val('dbx_to'), outcome: xo } }));
+      c[DB.DISDATE] = dd; c[DB.DISTO] = val('dbx_to'); c[DB.OUTCOME] = xo; if (res.key && r.key !== res.key) { r.key = res.key; c[DB.APPID] = res.key; }
+      toast('انحفظت بيانات الخروج'); closeModal(); renderDb();
+    };
     $('#dbsave').onclick = async e => {
       const res = await run(e.currentTarget, () => api('dbEdit', { row: r.row, name: c[0], fields: { category: val('dbc'), outcome: val('dbo') } }));
       c[DB.CATEGORY] = val('dbc'); c[DB.OUTCOME] = val('dbo'); if (res.key && r.key !== res.key) { r.key = res.key; c[DB.APPID] = res.key; }
