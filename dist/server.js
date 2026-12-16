@@ -1,21 +1,11 @@
 var ENT = (function () {
-/**
- * ENT Department app — server (Google Apps Script web app).
- * The ENT DEPARTMENT Google Sheet stays the database. This script reads and
- * writes it for the web app, with personal login codes and an audit log.
- *
- * Setup (once): paste this file in a new Apps Script project, run setup(),
- * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
- */
 
 var CFG = {
   SHEET_ID: '1JDBEK-KFGjJabPP5Y7uaOzqPgYiFzhzZWOVhC7GB-jc',
   WAITLIST_ID: '1corSLoDreNjQKyKrK0ofG5DxmvOtdPFL8gl-Rvl9xuc',
-  // Dr. Zaqout's read-only sheet: the source of truth for وفد (visiting team) dates and operated cases
   WAFD_ID: '1qyRXYDBbUGDb0pNK8HuHfV-LFnTEM7O65Id8wVgUk2A', WAFD_TAB: 'حالات الوفد', WAFD_DONE_TAB: 'الحالات المنجزة', WAFD_SURGEON: 'Dr. Shihab',
   TZ: 'Asia/Hebron',
   MEETING_END: '09:30',
-  // Days with a morning meeting (1 = Monday ... 7 = Sunday). Every day, Friday included.
   MEETING_DAYS: [1, 2, 3, 4, 5, 6, 7],
   IMAGE_FOLDER: 'ENT Department app - images',
   IN: 'INPATIENT', DB: 'ENT DATABASE', BX: 'PENDING BIOPSY',
@@ -23,17 +13,14 @@ var CFG = {
   TASKS: 'APP_TASKS', META: 'APP_META'
 };
 
-// INPATIENT columns (1-based)
 var C = { NAME:1, MOBILE:2, DOB:3, AGE:4, GENDER:5, WARD:6, DOA:7, ID:8, DX:9, HX:10, PROGRESS:11, PLAN:12,
   MEDS:13, ADMBY:14, SURG:15, LABS:16, IMAGING:17, BIOPSY:18, RESULT:19, CULTURE:20, OTHER:21, DISTO:22,
   DISDATE:23, LP:24, NOTES:25, APPID:26 };
 var IN_COLS = 26;
-// ENT DATABASE columns (1-based). A..Z exist; AA..AD added by setup().
 var D = { NAME:1, MOBILE:2, DOB:3, AGE:4, GENDER:5, WARD:6, DOA:7, ID:8, FILE:9, HX:10, EXAM:11, LABS:12,
   IMAGING:13, DX:14, ADMBY:15, SURG:16, BIOPSY:17, RESULT:18, CULTURE:19, OTHER:20, PROGRESS:21, PLAN:22,
   DISTO:23, DISDATE:24, DISBY:25, NOTES:26, OUTCOME:27, CATEGORY:28, APPID:29, BXDONE:30 };
 var DB_COLS = 30;
-// PENDING BIOPSY columns
 var B = { NAME:1, AGE:2, ID:3, MOBILE:4, DX:5, PROC:6, SPEC:7, SENT:8, STATUS:9, RESULT:10, RDATE:11, NOTES:12, IMAGE:13, APPID:14 };
 var BX_COLS = 14;
 
@@ -42,8 +29,10 @@ var SECTIONS = [
   { key: 'dept',  title: 'حالات القسم' },
   { key: 'ops',   title: 'حالات العمليات', empty: 'لا يوجد حالات عمليات' },
   { key: 'wafd',  title: 'عمليات الوفد' },
-  { key: 'trach', title: 'حالات مشتركة - Tracheostomy cases' }
+  { key: 'trach', title: 'Tracheostomy cases' },
+  { key: 'shared', title: 'حالات مشتركة', empty: 'لا يوجد حالات مشتركة' }
 ];
+var SHEET_ORDER_ = ['new', 'dept', 'shared', 'ops', 'wafd', 'trach'];
 
 var APP_TABS = {
   APP_USERS: ['id', 'name', 'role', 'codeHash', 'active', 'created', 'lastSeen'],
@@ -55,7 +44,6 @@ var APP_TABS = {
   APP_BACKUP: ['time', 'patient', 'name', 'dbRow', 'json']
 };
 
-/* ------------------------------------------------------------------ setup */
 
 function setup() {
   var ss = ss_();
@@ -96,20 +84,31 @@ function setup() {
   return 'Setup done';
 }
 
-/* ---------------------------------------------------------------- routing */
 
 function doGet(e) {
   if (typeof WEB_HTML_ !== 'undefined' && !(e && e.parameter && e.parameter.ping)) {
-    return HtmlService.createHtmlOutput(WEB_HTML_()).setTitle('قسم الأنف والأذن والحنجرة')
+    return HtmlService.createHtmlOutput(pageHtml_()).setTitle('قسم الأنف والأذن والحنجرة')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   }
   return json_({ ok: true, app: 'ENT department', time: now_() });
 }
 
+function pageHtml_() {
+  var c = CacheService.getScriptCache(), n = Number(c.get('pg_n') || 0);
+  if (n) {
+    var parts = c.getAll(Array.apply(null, Array(n)).map(function (_, i) { return 'pg_' + i; })), out = '';
+    for (var i = 0; i < n; i++) { if (parts['pg_' + i] == null) { out = null; break; } out += parts['pg_' + i]; }
+    if (out) return out;
+  }
+  var h = WEB_HTML_(), put = {}, k = 0;
+  for (var j = 0; j < h.length; j += 90000) put['pg_' + (k++)] = h.slice(j, j + 90000);
+  try { c.putAll(put, 600); c.put('pg_n', String(k), 600); } catch (e) {}
+  return h;
+}
+
 function doPost(e) { return json_(handle_(e.postData.contents)); }
 
-/** Called by the page through google.script.run (same logic as doPost). */
 function rpc(body) { return JSON.stringify(handle_(body)); }
 
 function handle_(body) {
@@ -117,11 +116,11 @@ function handle_(body) {
   try { req = JSON.parse(body); } catch (err) { return { ok: false, error: 'bad request' }; }
   try {
     if (req.action === 'login') return login_(req.code);
+    if (req.action === '__js') { return { ok: true, data: typeof code_ === 'function' ? code_('app.js') : '' }; }
     var user = auth_(req.token);
     if (!user) return { ok: false, error: 'auth' };
     var fn = API[req.action];
     if (!fn) return { ok: false, error: 'unknown action' };
-    // the same save sent twice within 2 minutes (double tap, retry after a slow network) is done only once
     var dk = null, cache = null;
     if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup|syncWafd|rollover)$/.test(req.action)) {
       try {
@@ -144,7 +143,6 @@ function handle_(body) {
   }
 }
 
-/** Turn Google's technical errors into a clear Arabic message for the resident. */
 function friendlyError_(raw) {
   if (raw === 'NEEDS_OPERATION' || raw === 'auth' || /[\u0600-\u06FF]/.test(raw)) return raw;
   var m;
@@ -160,7 +158,7 @@ function friendlyError_(raw) {
 }
 
 var API = {
-  ward: function (d, u) { maybeRollover_(); maybeSyncWafd_(); return ward_(); },
+  ward: function (d, u) { maybeRollover_(); ensureBgTrigger_(); if (!bgActive_()) maybeSyncWafd_(); return ward_(); },
   syncWafd: function (d, u) { if (u.role !== 'admin') throw new Error('للمدير بس'); return locked_(function () { return syncWafd_(u); }); },
   database: function (d, u) { return database_(); },
   biopsies: function (d, u) { return biopsies_(); },
@@ -171,9 +169,11 @@ var API = {
   edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
   note: function (d, u) { return locked_(function () { return note_(d, u); }); },
   noteEdit: function (d, u) { return locked_(function () { return noteEdit_(d, u); }); },
+  moveText: function (d, u) { return locked_(function () { return moveText_(d, u); }); },
   plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
   operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
   discharge: function (d, u) { return locked_(function () { return discharge_(d, u); }); },
+  cancelAdmission: function (d, u) { return locked_(function () { return cancelAdmission_(d, u); }); },
   moveSection: function (d, u) { return locked_(function () { return moveSection_(d, u); }); },
   biopsyResult: function (d, u) { return locked_(function () { return biopsyResult_(d, u); }); },
   biopsyAdd: function (d, u) { return locked_(function () { return biopsyAdd_(d, u); }); },
@@ -193,7 +193,6 @@ var API = {
   rollover: function (d, u) { admin_(u); return locked_(function () { return rollover(true); }); }
 };
 
-/* ------------------------------------------------------------------ auth */
 
 function login_(code) {
   code = String(code || '').trim();
@@ -290,7 +289,6 @@ function secret_() {
   return s;
 }
 
-/* ------------------------------------------------------------ ward (read) */
 
 function readInpatient_() {
   var sh = sheet_(CFG.IN);
@@ -316,6 +314,7 @@ function readInpatient_() {
 
 function sectionOf_(a, r) {
   if (!a || !restEmpty_(r)) return null;
+  if (/tracheostomy/i.test(a)) return 'trach';
   for (var i = 0; i < SECTIONS.length; i++) {
     var t = SECTIONS[i].title;
     if (a === t || a.indexOf(t.split(' - ')[0]) === 0) return SECTIONS[i].key;
@@ -326,10 +325,38 @@ function isSubHeader_(a, r) { return a && restEmpty_(r) && /^عمليات\s/.tes
 function restEmpty_(r) { for (var j = 1; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
 function rowEmpty_(r) { for (var j = 0; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
 
+function ensureSections_(data) {
+  var hdr = function (k) { return data.rows.filter(function (x) { return x.type === 'header' && x.section === k; })[0]; };
+  if (hdr('shared')) return false;
+  var ops = hdr('ops'), dept = hdr('dept'), tr = hdr('trach'), sh = data.sh;
+  if (!ops) return false;
+  sh.insertRowsAfter(ops.row - 1, 2);
+  try { if (dept) sh.getRange(dept.row, 1, 1, 25).copyTo(sh.getRange(ops.row, 1, 1, 25), { formatOnly: true }); } catch (e) {}
+  try { var ph = data.rows.filter(function (x) { return x.type === 'empty'; })[0]; if (ph) sh.getRange(ph.row < ops.row ? ph.row : ph.row + 2, 1, 1, 25).copyTo(sh.getRange(ops.row + 1, 1, 1, 25), { formatOnly: true }); } catch (e) {}
+  sh.getRange(ops.row, 1).setValue('حالات مشتركة');
+  sh.getRange(ops.row + 1, 1).setValue('لا يوجد حالات مشتركة');
+  if (tr) sh.getRange(tr.row + 2, 1).setValue('Tracheostomy cases');
+  try { sh.getRange(2, 1).setFormula(countFormula_()); } catch (e) {}
+  log_({ name: 'تلقائي' }, 'sections', '', 'added حالات مشتركة after حالات القسم; trach header -> Tracheostomy cases');
+  return true;
+}
+function countFormula_() {
+  var H = { new: 'دخول جديد', dept: 'حالات القسم', shared: 'حالات مشتركة', ops: 'حالات العمليات', wafd: 'عمليات الوفد', trach: 'Tracheostomy cases' };
+  var L = { new: 'دخول جديد', dept: 'حالات القسم', shared: 'حالات مشتركة', ops: 'حالات العمليات', wafd: 'عمليات الوفد', trach: 'Tracheostomy' };
+  var A = '$A$3:$A', m = function (t) { return 'MATCH("' + t + '",' + A + ',0)'; }, vars = [], names = ['qa', 'qb', 'qc', 'qd', 'qe', 'qf'];
+  SHEET_ORDER_.forEach(function (k, i) {
+    var from = 'INDEX(' + A + ',' + m(H[k]) + '+1)', to = i < SHEET_ORDER_.length - 1 ? 'INDEX(' + A + ',' + m(H[SHEET_ORDER_[i + 1]]) + '-1)' : 'INDEX(' + A + ',ROWS(' + A + '))';
+    var rg = from + ':' + to;
+    vars.push(names[i] + ',IFERROR(SUMPRODUCT((' + rg + '<>"")*NOT(REGEXMATCH(' + rg + '&"","^\\s*(لا يوجد|/?عمليات|\\*+\\s*$)"))),0)');
+  });
+  var label = ['dept', 'new', 'shared', 'ops', 'wafd', 'trach'].map(function (k) { return '"' + L[k] + ': "&' + names[SHEET_ORDER_.indexOf(k)]; }).join('&"     |     "&');
+  return '=LET(' + vars.join(',') + ',' + label + '&"     |     المجموع: "&(' + names.join('+') + '))';
+}
+
 function ward_() {
-  // every ~30 min, make sure no archived discharge lost data (cheap flag in the script cache)
-  try { var cc = CacheService.getScriptCache(); if (!cc.get('integ')) { cc.put('integ', '1', 1800); archiveIntegrity_(); } } catch (e) {}
+  if (!bgActive_()) { try { var cc = CacheService.getScriptCache(); if (!cc.get('integ')) { cc.put('integ', '1', 1800); archiveIntegrity_(); } } catch (e) {} }
   var data = readInpatient_();
+  try { if (ensureSections_(data)) data = readInpatient_(); } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'sections: ' + e); } catch (e2) {} }
   var meta = metaAll_();
   var imgs = imagesAll_();
   var tasks = rows_(CFG.TASKS).filter(function (t) { return t.status !== 'done'; });
@@ -341,12 +368,10 @@ function ward_() {
   return {
     now: now_(), today: today_(), meetingEnd: CFG.MEETING_END, meetingDays: CFG.MEETING_DAYS,
     layout: data.rows.filter(function (x) { return x.type !== 'patient'; }),
-    patients: patients, tasks: tasks, doctors: doctors_()
+    patients: patients, tasks: tasks, doctors: doctors_(), wafdSurgeon: CFG.WAFD_SURGEON
   };
 }
 
-/* One list of doctor names for every signature / surgeon / assistant field, so the same doctor is always written
-   the same way: the app's members + names added with "آخر" (kept in APP_LISTS) + the visiting surgeon. */
 var DOC_LIST_ = '__doctors';
 function docKey_(n) { return norm_(n).toLowerCase().replace(/^(د\.?|dr\.?)\s*/i, '').replace(/[^\w\u0600-\u06FF]+/g, ' ').trim(); }
 function doctors_() {
@@ -368,7 +393,6 @@ function rememberDoctors_(list, u) {
   });
 }
 
-/* ------------------------------------------------------------- admission */
 
 function admit_(d, u) {
   req_(d.name, 'الاسم'); req_(d.age, 'العمر'); req_(d.dx, 'التشخيص'); req_(d.meds, 'العلاج'); req_(d.ward, 'القسم / الغرفة');
@@ -380,7 +404,6 @@ function admit_(d, u) {
   var doa = d.doa || today_(), doaT = parseDate_(doa);
   if (!doaT) throw new Error('تاريخ الدخول مش مفهوم');
   var opSec = section === 'ops' || section === 'wafd';
-  // a surgery case can be registered ahead of time (coming tomorrow for tomorrow's / the next day's list)
   if (doaT > parseDate_(today_()) && !opSec) throw new Error('تاريخ الدخول ما بصير يكون بالمستقبل. إذا المريض جاي لعملية، اختار "حالات العمليات" أو "الوفد"');
   if (d.opDate) { var opT = parseDate_(d.opDate); if (!opT) throw new Error('تاريخ العملية مش مفهوم'); if (opT < doaT) throw new Error('تاريخ العملية قبل تاريخ الدخول'); }
   var data = readInpatient_(), sh = data.sh;
@@ -436,9 +459,6 @@ var AR_DAYS_ = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب�
 function subTitle_(date) { var t = parseDate_(date); return 'عمليات ' + AR_DAYS_[new Date(t).getDay()] + ' ' + shortDate_(date); }
 function sameDM_(a, b) { var x = String(a || '').match(/(\d{1,2})\/(\d{1,2})/), y = String(b || '').match(/(\d{1,2})\/(\d{1,2})/); return !!(x && y && +x[1] === +y[1] && +x[2] === +y[2]); }
 
-/** Inserts an empty row at the end of a section; removes its placeholder. Returns the sheet row number.
-    For operation sections that use day sub-headers ("عمليات السبت 12/12"), the row goes under the sub-header
-    of the operation date; a missing sub-header is created in date order. */
 function insertRowIn_(sh, rows, section, opDate) {
   var hdr = null, last = null, placeholder = null, next = null, subs = [];
   for (var i = 0; i < rows.length; i++) {
@@ -453,7 +473,6 @@ function insertRowIn_(sh, rows, section, opDate) {
   if (opDate && parseDate_(opDate) && (section === 'wafd' || (section === 'ops' && subs.length))) {
     var hit = subs.filter(function (b) { return sameDM_(b.date, opDate); })[0];
     if (hit) { sh.insertRowAfter(hit.end); return hit.end + 1; }
-    // new day sub-header, placed before the first later day (or at the end of the section)
     var od = parseDate_(opDate), yr = String(opDate).match(/\d{4}/)[0];
     var later = subs.filter(function (b) { var bd = parseDate_(b.date + (/\/\d{4}$/.test(b.date) ? '' : '/' + yr)); return bd && bd > od; })[0];
     var at = later ? later.row - 1 : (last || hdr.row);
@@ -490,7 +509,6 @@ function medsText_(m) {
     .filter(String).join('\n');
 }
 
-/* ------------------------------------------------------------ edit fields */
 
 var EDITABLE = { mobile: C.MOBILE, dob: C.DOB, age: C.AGE, gender: C.GENDER, ward: C.WARD, doa: C.DOA, nid: C.ID,
   dx: C.DX, hx: C.HX, meds: C.MEDS, admittedBy: C.ADMBY, surgeries: C.SURG, labs: C.LABS, imaging: C.IMAGING,
@@ -516,7 +534,6 @@ function edit_(d, u) {
   return true;
 }
 
-/* ------------------------------------------------------- daily note (K) */
 
 function note_(d, u) {
   req_(d.text, 'الملاحظة');
@@ -541,7 +558,6 @@ function note_(d, u) {
   return true;
 }
 
-/** Corrects one note in DAILY PROGRESS (K) in place. The previous wording is kept in APP_LOG. */
 function noteEdit_(d, u) {
   var text = String(d.text || '').trim();
   if (!text) throw new Error('الملاحظة ما بتصير فاضية');
@@ -551,13 +567,60 @@ function noteEdit_(d, u) {
   var i = Number(d.index);
   if (!(i >= 0 && i < notes.length) || notes[i].replace(/\s+/g, ' ') !== String(d.old || '').trim().replace(/\s+/g, ' '))
     throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
-  // keep the note's date at the start even if it was deleted by mistake
   var dm = notes[i].match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
   if (dm && !/^\d{1,2}\/\d{1,2}\/\d{4}/.test(text)) text = dm[0] + '  ' + text;
   var before = notes[i];
   notes[i] = text;
   setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));
   log_(u, 'note edited', f.name, 'before: ' + before.slice(0, 240) + ' || after: ' + text.slice(0, 240));
+  return true;
+}
+
+var MOVE_TO_ = { labs: 'LABS', imaging: 'IMAGING', surg: 'SURG', culture: 'CULTURE', meds: 'MEDS', hx: 'HX', biopsy: 'BIOPSY', other: 'OTHER' };
+
+function moveText_(d, u) {
+  var moves = d.moves && d.moves.length ? d.moves : [{ part: d.part, to: d.to }];
+  moves.forEach(function (m) {
+    if (!MOVE_TO_[m.to]) throw new Error('اختار وين بدك تنقل الكلام');
+    if (!String(m.part || '').trim()) throw new Error('حدد الكلام اللي بدك تنقله');
+  });
+  var f = findRow_(d.id);
+  var cell = f.sh.getRange(f.row, C.PROGRESS);
+  var notes = cell.getDisplayValue().split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var i = Number(d.index);
+  var norm = function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
+  if (!(i >= 0 && i < notes.length) || norm(notes[i]) !== norm(d.old))
+    throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
+  var note = notes[i];
+  var dm = note.match(/^(\d{1,2})\/(\d{1,2})\/\d{4}/);
+  var stamp = dm ? Number(dm[1]) + '/' + Number(dm[2]) : '';
+  var found = moves.map(function (m) {
+    var part = String(m.part).trim(), at = note.indexOf(part);
+    if (at < 0) {
+      var rx = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      var mm = note.match(new RegExp(rx));
+      if (!mm) throw new Error('الكلام المحدد مش موجود بالملاحظة. انسخه منها زي ما هو.');
+      at = mm.index; part = mm[0];
+    }
+    return { at: at, part: part, key: MOVE_TO_[m.to], to: m.to };
+  });
+  found.forEach(function (m) {
+    var dest = f.sh.getRange(f.row, C[m.key]);
+    var clean = m.part.replace(/\s*\n\s*/g, '\n').trim();
+    if (m.key === 'MEDS') clean.split(/\n|,(?![^()]*\))/).forEach(function (x) { x = x.trim().replace(/^[-•]\s*/, ''); if (x) appendLine_(dest, '- ' + x); });
+    else if (m.key === 'HX') appendLine_(dest, clean);
+    else appendLine_(dest, (stamp ? stamp + ': ' : '') + clean);
+  });
+  found.sort(function (a, b) { return b.at - a.at; }).forEach(function (m) {
+    var at = note.indexOf(m.part, m.at) === m.at ? m.at : note.indexOf(m.part);
+    if (at >= 0) note = note.slice(0, at) + note.slice(at + m.part.length);
+  });
+  var rest = note.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/[ \t]{3,}/g, '  ').trim();
+  if (!rest || (dm && rest.replace(dm[0], '').replace(/[\s.,:;-]/g, '') === '')) notes.splice(i, 1);
+  else notes[i] = rest;
+  if (notes.length) setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));
+  else cell.setValue('');
+  log_(u, 'text moved', f.name, found.map(function (m) { return m.to + ': ' + m.part.slice(0, 200); }).join(' | '));
   return true;
 }
 
@@ -579,7 +642,6 @@ function setProgressRich_(cell, newest, old) {
   cell.setRichTextValue(b.build());
 }
 
-/* -------------------------------------------------------------- plan (L) */
 
 function plan_(d, u) {
   var f = findRow_(d.id);
@@ -615,7 +677,6 @@ function appendLine_(cell, line) {
   cell.setValue(v ? v + '\n' + line : line);
 }
 
-/* --------------------------------------------------------------- operation */
 
 function operation_(d, u) {
   var f = findRow_(d.id);
@@ -632,7 +693,6 @@ function operation_(d, u) {
     setProgressRich_(f.sh.getRange(f.row, C.PROGRESS), cl, f.sh.getRange(f.row, C.PROGRESS).getDisplayValue());
     var pcell = f.sh.getRange(f.row, C.PLAN);
     if (nd) {
-      // move the date in MAIN PLAN to the new date, keep the dated updates
       var plines = pcell.getDisplayValue().split('\n'), mainL = plines.filter(function (l) { return /^MAIN PLAN:/i.test(l); })[0];
       if (mainL) {
         var newMain = /\d{1,2}\/\d{1,2}(\/\d{4})?/.test(mainL) ? mainL.replace(/\d{1,2}\/\d{1,2}(\/\d{4})?/, shortDate_(nd)) : mainL + ' ' + shortDate_(nd);
@@ -641,8 +701,17 @@ function operation_(d, u) {
       m.opPlanned = { date: longDate_(nd), name: (m.opPlanned && m.opPlanned.name) || '' };
     }
     appendPlan_(pcell, shortDate_(cd) + ': ' + (nd ? 'Postponed (' + d.reason.trim() + '); rescheduled to ' + shortDate_(nd) + '.' : 'Operation not done (' + d.reason.trim() + ').'));
-    m.opCancelled = { date: cd, reason: d.reason, newDate: nd, by: u.name };
+    m.opPostponed = (m.opPostponed || []).concat([{ date: cd, reason: d.reason, newDate: nd, by: u.name }]);
+    if (nd) delete m.opCancelled; else m.opCancelled = { date: cd, reason: d.reason, newDate: '', by: u.name };
     metaSet_(d.id, m);
+    if (f.section === 'wafd' || f.section === 'ops' || m.waitlistRow) {
+      try {
+        var wsh = wlSheet_(), wf = null;
+        try { wf = wlFind_(wsh, m.waitlistRow, f.cells[C.NAME - 1], f.cells[C.ID - 1]); } catch (e) {}
+        if (wf && !String(wf.r[10]).trim()) wlAction_({ row: wf.row, name: f.cells[C.NAME - 1], nid: f.cells[C.ID - 1], action: nd ? 'reschedule' : 'unschedule',
+          newDate: nd ? longDate_(nd) : '', reason: 'operation postponed: ' + d.reason.trim(), wafd: f.section === 'wafd' }, u);
+      } catch (e) { log_(u, 'waitlist postpone failed', f.name, String(e)); }
+    }
     if (nd && (f.section === 'wafd' || f.section === 'ops')) { try { moveRow_(d.id, f.section, longDate_(nd)); } catch (e) { log_(u, 'move after postpone failed', f.name, String(e)); } }
     log_(u, 'operation cancelled', f.name, d.reason + (nd ? ' -> ' + nd : ''));
     return true;
@@ -704,7 +773,6 @@ function markWaitlistDone_(cells, date, rowHint, who) {
   return true;
 }
 
-/* --------------------------------------------------------------- discharge */
 
 function discharge_(d, u) {
   var f = findRow_(d.id);
@@ -736,7 +804,6 @@ function discharge_(d, u) {
     var cell = f.sh.getRange(f.row, C.PROGRESS);
     setProgressRich_(cell, longDate_(d.date) + '  Discharged (' + d.outcome + '). ' + d.summary.trim(), cell.getDisplayValue());
   }
-  // re-read the row (rich text included) and append to ENT DATABASE
   var src = f.sh.getRange(f.row, 1, 1, IN_COLS);
   var v = src.getDisplayValues()[0];
   var db = sheet_(CFG.DB);
@@ -765,11 +832,9 @@ function discharge_(d, u) {
   fitValidation_(db, target, out);
   try {
     db.getRange(target, 1, 1, DB_COLS).setNumberFormat('@').setValues([out]);
-    // keep the progress formatting
     try { db.getRange(target, D.PROGRESS).setRichTextValue(f.sh.getRange(f.row, C.PROGRESS).getRichTextValue()); } catch (e) {}
     try { db.getRange(target, D.PLAN).setRichTextValue(f.sh.getRange(f.row, C.PLAN).getRichTextValue()); } catch (e) {}
     db.getRange(target, 1, 1, DB_COLS).setWrap(true).setVerticalAlignment('top').setBackground('#ffffff');
-    // verify the archive row before removing the patient from INPATIENT (Sheets may report a failed write only here)
     SpreadsheetApp.flush();
     var bad = verifyDbRow_(db, target, out);
     if (bad.length) {
@@ -779,16 +844,13 @@ function discharge_(d, u) {
       if (bad.length) throw new Error('الأرشيف ما انكتب كامل (' + bad.join(', ') + ')');
     }
   } catch (e) {
-    // never leave a half-written archive row behind: clear it only if it is still this patient's new row
     try {
       var nm = String(db.getRange(target, D.NAME).getDisplayValue()).trim();
       if (!nm || nm === String(out[D.NAME - 1]).trim()) db.getRange(target, 1, 1, DB_COLS).clearContent();
     } catch (e2) {}
     throw new Error('ما قدرت أكتب بالأرشيف، المريض لسا بالقسم وما ضاع إشي. جرب كمان مرة، وإذا تكرر ابعت صورة. (' + friendlyError_(String(e && e.message || e)).slice(0, 120) + ')');
   }
-  // full copy of what was archived, so nothing can be lost even if the DB row is later changed by hand
   backup_(d.id, v[C.NAME - 1], target, out);
-  // remove from INPATIENT, put the placeholder back if the section is now empty
   var section = f.section;
   f.sh.deleteRow(f.row);
   restorePlaceholder_(section);
@@ -799,9 +861,46 @@ function discharge_(d, u) {
 }
 
 
-/* Make the archive row fit the DB tab's dropdown rules (e.g. GENDER MALE/FEMALE, WARD list).
-   A value matching a list item in another case/wording is changed to the list item; a value that
-   fits no item keeps its text and only that cell's dropdown rule is removed, so nothing is lost. */
+function cancelAdmission_(d, u) {
+  var f = findRow_(d.id), m = metaGet_(d.id), c = f.cells;
+  req_(d.reason, 'سبب إلغاء الدخول');
+  if (opDoneOf_(c, m) || (m.ops || []).length) throw new Error('المريض إله عملية مسجلة، يعني دخل فعلاً. اعمله خروج مش إلغاء دخول.');
+  var surgical = f.section === 'ops' || f.section === 'wafd';
+  var planned = (m.opPlanned && m.opPlanned.date) || (f.sub ? dateInText_(f.sub) : '') || '';
+  var wl = d.waitlist || 'none', wlDone = '';
+  if (wl === 'date') {
+    req_(d.newDate, 'الموعد الجديد');
+    var nT = parseDate_(d.newDate); if (!nT) throw new Error('الموعد الجديد مش مفهوم');
+    if (nT < parseDate_(today_())) throw new Error('الموعد الجديد بالماضي');
+  }
+  if (wl === 'date' || wl === 'nodate') {
+    var name = c[C.NAME - 1], nid = c[C.ID - 1], sh = wlSheet_(), found = null;
+    try { found = wlFind_(sh, null, name, nid); } catch (e) {}
+    if (found && String(found.r[10]).trim()) found = null;          // closed (done / refused / removed)
+    if (found) {
+      wlAction_({ row: found.row, name: name, nid: nid, action: wl === 'date' ? 'reschedule' : 'unschedule', newDate: d.newDate,
+        reason: 'admission cancelled: ' + d.reason, wafd: f.section === 'wafd' }, u);
+      wlDone = wl === 'date' ? 'new date ' + shortDate_(d.newDate) : 'kept with no date';
+    } else {
+      try { wlAdd_({ name: name, age: c[C.AGE - 1], nid: /^\d{9}$/.test(String(nid).replace(/\D/g, '')) ? nid : '', mobile: c[C.MOBILE - 1] || '-',
+        dx: c[C.DX - 1] || '-', surgery: (m.opPlanned && m.opPlanned.name) || String(c[C.PLAN - 1]).split('\n')[0].replace(/^MAIN PLAN:\s*/i, '') || '-',
+        surgeon: f.section === 'wafd' ? CFG.WAFD_SURGEON : '', wafd: f.section === 'wafd', date: wl === 'date' ? d.newDate : '',
+        notes: 'Admission cancelled ' + shortDate_(today_()) + ': ' + d.reason }, u);
+      wlDone = 'added to the waitlist'; } catch (e) { wlDone = 'NOT on the waitlist (' + String(e.message || e).slice(0, 80) + ')'; }
+    }
+  }
+  var v = f.sh.getRange(f.row, 1, 1, IN_COLS).getDisplayValues()[0];
+  backup_(d.id, v[C.NAME - 1], 'cancelled', v);
+  f.sh.deleteRow(f.row);
+  restorePlaceholder_(f.section);
+  try { cleanEmptySubHeaders_(); } catch (e) {}
+  m.cancelledAdmission = { date: today_(), reason: d.reason, by: u.name, at: now_(), section: f.section, planned: planned,
+    name: v[C.NAME - 1], nid: v[C.ID - 1], waitlist: wlDone };
+  metaSet_(d.id, m);
+  log_(u, 'cancel admission', v[C.NAME - 1], d.reason + (planned ? ' (op ' + shortDate_(planned) + ')' : '') + (wlDone ? ' / waitlist: ' + wlDone : ''));
+  return { waitlist: wlDone, surgical: surgical };
+}
+
 var WARD_ALIASES_ = [
   [/ميدان|field/i, 'FIELD HOSP'], [/متوسط|intermed/i, 'ICU INTERMEDIATE'], [/عناية|icu|مركز/i, 'ICU CENTRAL'],
   [/msf|أطباء بلا حدود/i, 'MSF'], [/باطن.*(أ|a)\b|medical a/i, 'MEDICAL A'], [/باطن.*(ب|b)\b|medical b/i, 'MEDICAL B'],
@@ -826,10 +925,8 @@ function fitValidation_(db, row, out, col0) {
   }
   return out;
 }
-/** setValue that first fits the cell's dropdown rule (see fitValidation_). */
 function setFit_(sh, row, col, v) { var a = fitValidation_(sh, row, [v], col); sh.getRange(row, col).setValue(a[0]); return a[0]; }
 
-/* --------------------------------------------- archive safety: backup + integrity check */
 function backupSheet_() {
   var ss = ss_(), sh = ss.getSheetByName('APP_BACKUP');
   if (!sh) { sh = ss.insertSheet('APP_BACKUP'); sh.getRange(1, 1, 1, 5).setValues([APP_TABS.APP_BACKUP]).setFontWeight('bold'); sh.hideSheet(); }
@@ -838,7 +935,6 @@ function backupSheet_() {
 function backup_(id, name, dbRow, out) {
   backupSheet_().appendRow([now_(), id, name, dbRow, JSON.stringify(out)]);
 }
-/** Columns (letters) whose archived text is missing or different from what was written. */
 function verifyDbRow_(db, row, out) {
   var got = db.getRange(row, 1, 1, DB_COLS).getDisplayValues()[0], bad = [];
   for (var i = 0; i < DB_COLS; i++) {
@@ -848,10 +944,6 @@ function verifyDbRow_(db, row, out) {
   return bad;
 }
 function colLetter_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
-/** Re-checks every archived discharge against its backup and fills back anything that went missing. */
-/* A row cut from INPATIENT and pasted into ENT DATABASE by hand keeps the INPATIENT layout (dx in I, notes in K,
-   plan in L, surgeries in O, APP ID in Z). Recognised by the APP ID sitting in Z with AC empty; moved to the right
-   columns. Nothing is dropped: every value lands in its DB column. */
 function fixPastedDbRows_() {
   var db = sheet_(CFG.DB), last = lastDataRow_(db), fixed = [];
   if (last < 2) return fixed;
@@ -905,7 +997,6 @@ function archiveIntegrity_() {
   return fixed;
 }
 
-/** Date the operation was done: from the app, or from a "Day 0" note / "Done" line the residents typed. */
 function opDoneOf_(c, m) {
   if (m.opDone) return m.opDone;
   var k = String(c[C.PROGRESS - 1]).match(/(\d{1,2}\/\d{1,2}\/\d{4})\s+(Day\s*0|Op(eration)? day|post[- ]?op day 0)/i);
@@ -917,7 +1008,6 @@ function opDoneOf_(c, m) {
 
 function needsOperation_(section, c, m) {
   if (opDoneOf_(c, m) || m.opCancelled) return false;
-  // Tracheostomy cases were operated on the day they were added (Dr. Abood, 12/12/2026)
   if (section === 'trach') return false;
   if (section === 'ops' || section === 'wafd') return true;
   var plan = String(c[C.PLAN - 1]).split('\n')[0];
@@ -951,7 +1041,6 @@ function previousAdmissions_(name, nid, skipRow) {
   return out;
 }
 
-/* ------------------------------------------------- move between sections */
 
 function moveSection_(d, u) {
   var f = findRow_(d.id);
@@ -984,8 +1073,25 @@ function moveRow_(id, to, opDate) {
   cleanEmptySubHeaders_();
 }
 
-/** After the morning meeting: new admissions -> department cases; operated cases -> department cases. */
+function bgTick_() {
+  try { maybeRollover_(); } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'rollover: ' + e); } catch (e2) {} }
+  var cc = CacheService.getScriptCache(), hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
+  if (hm >= '06:00' && hm <= '23:00' && !cc.get('wafdsync')) maybeSyncWafd_();
+  if (!cc.get('integ')) { cc.put('integ', '1', 1800); try { archiveIntegrity_(); } catch (e) {} }
+  PropertiesService.getScriptProperties().setProperty('BG_LAST', String(Date.now()));
+}
+function bgActive_() { var t = Number(PropertiesService.getScriptProperties().getProperty('BG_LAST') || 0); return Date.now() - t < 40 * 60000; }
+function ensureBgTrigger_() {
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('BG_TRIGGER') === '1') return;
+  try {
+    var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'rollover' && t.getEventType() === ScriptApp.EventType.CLOCK && p.getProperty('BG_TRIGGER_ID') === t.getUniqueId(); });
+    if (!has) { var tr = ScriptApp.newTrigger('rollover').timeBased().everyMinutes(15).create(); p.setProperty('BG_TRIGGER_ID', tr.getUniqueId()); }
+    p.setProperty('BG_TRIGGER', '1');
+  } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'bg trigger: ' + e); } catch (e2) {} }
+}
 function rollover(force) {
+  if (force && typeof force === 'object') { bgTick_(); return { moved: [] }; }   // time trigger
   var t = today_(), p = PropertiesService.getScriptProperties();
   if (!force && p.getProperty('ROLLOVER') === t) return { moved: [] };
   if (!force && !isMeetingDay_()) { p.setProperty('ROLLOVER', t); return { moved: [] }; }
@@ -1003,7 +1109,6 @@ function rollover(force) {
           var doa = parseDate_(x.cells[C.DOA - 1]);
           if (doa && doa < todayD) { next = x; break; }
         }
-        // Operated cases (ops / wafd) stay in their section until discharge (Dr. Abood, 12/12/2026).
       }
       if (!next) break;
       moveRow_(next.id, 'dept');
@@ -1017,7 +1122,6 @@ function rollover(force) {
   } finally { if (!force) lock.releaseLock(); }
 }
 
-/** Removes "عمليات <day> dd/mm" sub-headers left with no patients under them. */
 function cleanEmptySubHeaders_() {
   var data = readInpatient_();
   var rows = data.rows, del = [];
@@ -1026,7 +1130,6 @@ function cleanEmptySubHeaders_() {
     var nx = rows[i + 1];
     if (!nx || nx.type !== 'patient' || nx.sub !== rows[i].title) del.push(rows[i].row);
   }
-  // empty rows left inside the sections (e.g. after a row was cut out by hand)
   del = del.concat(data.blanks || []);
   del.sort(function (a, b) { return b - a; }).forEach(function (r) { data.sh.deleteRow(r); });
 }
@@ -1042,7 +1145,6 @@ function maybeRollover_() {
   if (hm >= CFG.MEETING_END) rollover(false);
 }
 
-/* ----------------------------------------------------------------- biopsy */
 
 function biopsies_() {
   var sh = sheet_(CFG.BX), last = sh.getLastRow();
@@ -1071,7 +1173,6 @@ function biopsyResult_(d, u) {
   sh.getRange(r, B.RESULT).setValue(d.result || 'See attached image');
   sh.getRange(r, B.RDATE).setNumberFormat('@').setValue(date);
   if (d.imageId) sh.getRange(r, B.IMAGE).setValue(d.imageId);
-  // copy the result to the patient's RESULT column (ward or database)
   var pid = cur[B.APPID - 1], txt = shortDate_(date) + ' Histopathology (' + cur[B.SPEC - 1] + '): ' + (d.result || 'see image');
   try {
     if (pid) {
@@ -1088,7 +1189,6 @@ function biopsyResult_(d, u) {
   return true;
 }
 
-/* --------------------------------------------------------------- database */
 
 function database_() {
   var sh = sheet_(CFG.DB), last = lastDataRow_(sh);
@@ -1105,7 +1205,7 @@ function database_() {
   return { rows: rows, lists: lists };
 }
 
-var DB_EDITABLE = { category: D.CATEGORY, outcome: D.OUTCOME, notes: D.NOTES, result: D.RESULT, dx: D.DX };
+var DB_EDITABLE = { category: D.CATEGORY, outcome: D.OUTCOME, notes: D.NOTES, result: D.RESULT, dx: D.DX, disdate: D.DISDATE, disto: D.DISTO };
 
 function dbEdit_(d, u) {
   var sh = sheet_(CFG.DB), r = Number(d.row);
@@ -1113,6 +1213,14 @@ function dbEdit_(d, u) {
   if (norm_(cur[0]) !== norm_(d.name)) throw new Error('الصف تغيّر بالشيت، حدّث الصفحة');
   var key = cur[D.APPID - 1];
   if (!key) { key = newId_(); sh.getRange(r, D.APPID).setValue(key); }
+  if (d.fields && d.fields.disdate) {
+    var dd = parseDate_(d.fields.disdate), doa = parseDate_(cur[D.DOA - 1]);
+    if (!dd) throw new Error('تاريخ الخروج مش مفهوم');
+    if (dd > parseDate_(today_())) throw new Error('تاريخ الخروج ما بصير يكون بالمستقبل');
+    if (doa && dd < doa) throw new Error('تاريخ الخروج قبل تاريخ الدخول');
+    d.fields.disdate = longDate_(d.fields.disdate);
+    sh.getRange(r, D.DISDATE).setNumberFormat('@');
+  }
   Object.keys(d.fields || {}).forEach(function (k) { if (DB_EDITABLE[k]) setFit_(sh, r, DB_EDITABLE[k], d.fields[k]); });
   log_(u, 'db edit', cur[0], Object.keys(d.fields || {}).join(', '));
   return { key: key };
@@ -1129,7 +1237,6 @@ function findDbRow_(id, name) {
   return null;
 }
 
-/* --------------------------------------------------------------- waitlist */
 
 function waitlist_() {
   var ss = SpreadsheetApp.openById(CFG.WAITLIST_ID);
@@ -1148,9 +1255,6 @@ function waitlist_() {
   return out;
 }
 
-/* Waitlist actions from the operations screen. 'Form Responses 1' columns: B name, C age, D ID, E mobile,
-   F diagnosis, G surgery, H surgeon/team, I notes, K status, L date (M/D/Y), M comments. Rows shift when the
-   Google Form adds answers, so the row is always re-found by name / ID before writing. */
 function wlSheet_() { return SpreadsheetApp.openById(CFG.WAITLIST_ID).getSheetByName('Form Responses 1'); }
 function wlFind_(sh, row, name, nid) {
   var vals = sh.getDataRange().getDisplayValues(), n = norm_(name), id = String(nid || '').replace(/\D/g, '');
@@ -1205,14 +1309,6 @@ function wlAdd_(d, u) {
   return true;
 }
 
-/* ------------------------------------------------- وفد sync (Dr. Zaqout's sheet)
-   Dr. Abood 13/12/2026: all department coordination goes through the app. Every ~20 minutes (on page load) and
-   from the admin button:
-   1) every case on "حالات الوفد" gets its date on the waitlist (added if missing, rescheduled if the date moved);
-   2) today's and tomorrow's cases are put in INPATIENT under "عمليات الوفد" / "عمليات <day> d/m" if not there,
-      flagged so the residents complete the admission; a case whose date moved is moved under its new day;
-   3) every case on "الحالات المنجزة" is marked Done on the waitlist with the operator in M.
-   Only what changed on Dr. Zaqout's sheet is changed here. */
 function wafdRows_(tab) {
   var sh = SpreadsheetApp.openById(CFG.WAFD_ID).getSheetByName(tab);
   if (!sh || sh.getLastRow() < 4) return [];
@@ -1233,7 +1329,6 @@ function syncWafd_(u) {
   var plan = wafdRows_(CFG.WAFD_TAB), done = wafdRows_(CFG.WAFD_DONE_TAB);
   var t = today_(), tT = parseDate_(t), tom = parseDate_(addDays_(t, 1));
   var report = { waitlist: [], admitted: [], moved: [], done: [] };
-  // ---- waitlist
   var wl = wlSheet_(), wv = wl.getDataRange().getDisplayValues();
   var findWl = function (x) { for (var i = wv.length - 1; i >= 1; i--) if (samePerson_(wv[i][1], wv[i][3], x.name, x.nid)) return i; return -1; };
   plan.forEach(function (x) {
@@ -1275,7 +1370,6 @@ function syncWafd_(u) {
     wv[i][10] = 'Done';
     report.done.push(x.name);
   });
-  // ---- INPATIENT: today's and tomorrow's cases; date changes for cases already in the ward
   var doneSet = done.map(function (x) { return x; });
   plan.forEach(function (x) {
     var xT = parseDate_(x.date);
@@ -1298,7 +1392,7 @@ function syncWafd_(u) {
       return;
     }
     if (xT < tT || xT > tom) return;
-    // discharged in the last days (already operated and gone)? then do not bring back
+    if (Object.keys(meta).some(function (k) { var ca = meta[k] && meta[k].cancelledAdmission; return ca && samePerson_(ca.name, ca.nid, x.name, x.nid) && (!ca.planned || sameDM_(ca.planned, x.date)); })) return;
     if (previousAdmissions_(x.name, x.nid, -1).some(function (h) { var d = parseDate_(h.doa); return d && d >= xT - 7 * 864e5; })) return;
     var target = insertRowIn_(data.sh, data.rows, 'wafd', x.date), id = newId_();
     var row = new Array(IN_COLS).fill('');
@@ -1329,7 +1423,6 @@ function maybeSyncWafd_() {
   } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'وفد sync: ' + e); } catch (e2) {} }
 }
 
-/* ----------------------------------------------------------------- images */
 
 function folder_() {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty('FOLDER');
@@ -1376,7 +1469,6 @@ function imagesAll_() {
   return out;
 }
 
-/* --------------------------------------------------------- research lists */
 
 function listAdd_(d, u) {
   req_(d.list, 'اسم القائمة');
@@ -1393,7 +1485,6 @@ function listRemove_(d, u) {
   return true;
 }
 
-/* ------------------------------------------------------------------ tasks */
 
 function taskAdd_(d, u) {
   req_(d.text, 'المهمة');
@@ -1414,7 +1505,6 @@ function taskDone_(d, u) {
   return false;
 }
 
-/* ------------------------------------------------------------------- meta */
 
 function metaAll_() {
   var out = {};
@@ -1428,13 +1518,12 @@ function metaSet_(id, obj) {
   sh.appendRow([id, JSON.stringify(obj), now_()]);
 }
 
-/* ---------------------------------------------------------------- helpers */
 
 function findRow_(id, soft) {
   var data = readInpatient_();
   var p = data.rows.filter(function (x) { return x.type === 'patient' && x.id === id; })[0];
   if (!p) { if (soft) return null; throw new Error('المريض مش موجود بالـ INPATIENT (يمكن انتقل أو انحذف). حدّث الصفحة.'); }
-  return { sh: data.sh, row: p.row, section: p.section, cells: p.cells, name: p.cells[0] };
+  return { sh: data.sh, row: p.row, section: p.section, sub: p.sub, cells: p.cells, name: p.cells[0] };
 }
 
 function findByName_(name) {

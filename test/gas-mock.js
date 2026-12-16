@@ -62,6 +62,7 @@ class Range {
     return this;
   }
   setValue(x) { return this.setValues([[x]]); }
+  setFormula(f) { this.sh.formulas = this.sh.formulas || {}; this.sh.formulas[String.fromCharCode(64 + this.c) + this.r] = f; return this; }
   setRichTextValue(rt) { this.setValue(rt.text); this.sh.rich[this.r + ',' + this.c] = rt; return this; }
   getRichTextValue() { return this.sh.rich[this.r + ',' + this.c] || { text: this.getDisplayValue(), styles: [] }; }
   copyTo(dest) {
@@ -117,7 +118,7 @@ function makeContext(fixture, opts = {}) {
       newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes, getContentType: () => mime })
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
-    CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; }, getAll: ks => Object.fromEntries(ks.filter(k => k in cache).map(k => [k, cache[k]])), putAll: o => { Object.assign(cache, o); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock() { return true; }, releaseLock() {} }) },
     ContentService: { createTextOutput: t => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
     DriveApp: {
@@ -125,7 +126,7 @@ function makeContext(fixture, opts = {}) {
       getFolderById: () => ctx.DriveApp.createFolder(),
       getFileById: id => ({ getBlob: () => files[id], setTrashed() { delete files[id]; } })
     },
-    ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const t = { timeBased: () => t, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create: () => t }; return t; } },
+    ScriptApp: { EventType: { CLOCK: 'CLOCK' }, getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const t = { timeBased: () => t, atHour: () => t, nearMinute: () => t, everyDays: () => t, everyMinutes: () => t, inTimezone: () => t, create: () => t, getUniqueId: () => 'trg1', getHandlerFunction: () => 'rollover', getEventType: () => 'CLOCK' }; return t; } },
   };
   // patch Date so "now" can be controlled
   const RealDate = Date;

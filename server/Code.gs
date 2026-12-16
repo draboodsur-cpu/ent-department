@@ -41,8 +41,11 @@ var SECTIONS = [
   { key: 'dept',  title: 'حالات القسم' },
   { key: 'ops',   title: 'حالات العمليات', empty: 'لا يوجد حالات عمليات' },
   { key: 'wafd',  title: 'عمليات الوفد' },
-  { key: 'trach', title: 'حالات مشتركة - Tracheostomy cases' }
+  { key: 'trach', title: 'Tracheostomy cases' },
+  // shared cases (other departments' patients we follow) sit right after حالات القسم; trach cases stay last (Dr. Abood 16/12)
+  { key: 'shared', title: 'حالات مشتركة', empty: 'لا يوجد حالات مشتركة' }
 ];
+var SHEET_ORDER_ = ['new', 'dept', 'shared', 'ops', 'wafd', 'trach'];
 
 var APP_TABS = {
   APP_USERS: ['id', 'name', 'role', 'codeHash', 'active', 'created', 'lastSeen'],
@@ -99,11 +102,25 @@ function setup() {
 
 function doGet(e) {
   if (typeof WEB_HTML_ !== 'undefined' && !(e && e.parameter && e.parameter.ping)) {
-    return HtmlService.createHtmlOutput(WEB_HTML_()).setTitle('قسم الأنف والأذن والحنجرة')
+    return HtmlService.createHtmlOutput(pageHtml_()).setTitle('قسم الأنف والأذن والحنجرة')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   }
   return json_({ ok: true, app: 'ENT department', time: now_() });
+}
+
+/** The page, kept in the script cache in 90 KB pieces for 10 minutes so most opens skip reading Drive. */
+function pageHtml_() {
+  var c = CacheService.getScriptCache(), n = Number(c.get('pg_n') || 0);
+  if (n) {
+    var parts = c.getAll(Array.apply(null, Array(n)).map(function (_, i) { return 'pg_' + i; })), out = '';
+    for (var i = 0; i < n; i++) { if (parts['pg_' + i] == null) { out = null; break; } out += parts['pg_' + i]; }
+    if (out) return out;
+  }
+  var h = WEB_HTML_(), put = {}, k = 0;
+  for (var j = 0; j < h.length; j += 90000) put['pg_' + (k++)] = h.slice(j, j + 90000);
+  try { c.putAll(put, 600); c.put('pg_n', String(k), 600); } catch (e) {}
+  return h;
 }
 
 function doPost(e) { return json_(handle_(e.postData.contents)); }
@@ -116,6 +133,7 @@ function handle_(body) {
   try { req = JSON.parse(body); } catch (err) { return { ok: false, error: 'bad request' }; }
   try {
     if (req.action === 'login') return login_(req.code);
+    if (req.action === '__js') { return { ok: true, data: typeof code_ === 'function' ? code_('app.js') : '' }; }
     var user = auth_(req.token);
     if (!user) return { ok: false, error: 'auth' };
     var fn = API[req.action];
@@ -159,7 +177,7 @@ function friendlyError_(raw) {
 }
 
 var API = {
-  ward: function (d, u) { maybeRollover_(); maybeSyncWafd_(); return ward_(); },
+  ward: function (d, u) { maybeRollover_(); ensureBgTrigger_(); if (!bgActive_()) maybeSyncWafd_(); return ward_(); },
   syncWafd: function (d, u) { if (u.role !== 'admin') throw new Error('للمدير بس'); return locked_(function () { return syncWafd_(u); }); },
   database: function (d, u) { return database_(); },
   biopsies: function (d, u) { return biopsies_(); },
@@ -170,6 +188,7 @@ var API = {
   edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
   note: function (d, u) { return locked_(function () { return note_(d, u); }); },
   noteEdit: function (d, u) { return locked_(function () { return noteEdit_(d, u); }); },
+  moveText: function (d, u) { return locked_(function () { return moveText_(d, u); }); },
   plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
   operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
   discharge: function (d, u) { return locked_(function () { return discharge_(d, u); }); },
@@ -316,6 +335,7 @@ function readInpatient_() {
 
 function sectionOf_(a, r) {
   if (!a || !restEmpty_(r)) return null;
+  if (/tracheostomy/i.test(a)) return 'trach';
   for (var i = 0; i < SECTIONS.length; i++) {
     var t = SECTIONS[i].title;
     if (a === t || a.indexOf(t.split(' - ')[0]) === 0) return SECTIONS[i].key;
@@ -326,10 +346,42 @@ function isSubHeader_(a, r) { return a && restEmpty_(r) && /^عمليات\s/.tes
 function restEmpty_(r) { for (var j = 1; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
 function rowEmpty_(r) { for (var j = 0; j < 25; j++) if (String(r[j]).trim()) return false; return true; }
 
+/* 16/12/2026: "حالات مشتركة" became its own section (after حالات القسم) and the trach section is "Tracheostomy cases".
+   Done once on the sheet: header + placeholder rows inserted, trach header renamed, A2 count formula rebuilt. */
+function ensureSections_(data) {
+  var hdr = function (k) { return data.rows.filter(function (x) { return x.type === 'header' && x.section === k; })[0]; };
+  if (hdr('shared')) return false;
+  var ops = hdr('ops'), dept = hdr('dept'), tr = hdr('trach'), sh = data.sh;
+  if (!ops) return false;
+  sh.insertRowsAfter(ops.row - 1, 2);
+  try { if (dept) sh.getRange(dept.row, 1, 1, 25).copyTo(sh.getRange(ops.row, 1, 1, 25), { formatOnly: true }); } catch (e) {}
+  try { var ph = data.rows.filter(function (x) { return x.type === 'empty'; })[0]; if (ph) sh.getRange(ph.row < ops.row ? ph.row : ph.row + 2, 1, 1, 25).copyTo(sh.getRange(ops.row + 1, 1, 1, 25), { formatOnly: true }); } catch (e) {}
+  sh.getRange(ops.row, 1).setValue('حالات مشتركة');
+  sh.getRange(ops.row + 1, 1).setValue('لا يوجد حالات مشتركة');
+  if (tr) sh.getRange(tr.row + 2, 1).setValue('Tracheostomy cases');
+  try { sh.getRange(2, 1).setFormula(countFormula_()); } catch (e) {}
+  log_({ name: 'تلقائي' }, 'sections', '', 'added حالات مشتركة after حالات القسم; trach header -> Tracheostomy cases');
+  return true;
+}
+/** A2: per-section counts. Sub-headers, placeholders and "****" rows are not counted. */
+function countFormula_() {
+  var H = { new: 'دخول جديد', dept: 'حالات القسم', shared: 'حالات مشتركة', ops: 'حالات العمليات', wafd: 'عمليات الوفد', trach: 'Tracheostomy cases' };
+  var L = { new: 'دخول جديد', dept: 'حالات القسم', shared: 'حالات مشتركة', ops: 'حالات العمليات', wafd: 'عمليات الوفد', trach: 'Tracheostomy' };
+  var A = '$A$3:$A', m = function (t) { return 'MATCH("' + t + '",' + A + ',0)'; }, vars = [], names = ['qa', 'qb', 'qc', 'qd', 'qe', 'qf'];
+  SHEET_ORDER_.forEach(function (k, i) {
+    var from = 'INDEX(' + A + ',' + m(H[k]) + '+1)', to = i < SHEET_ORDER_.length - 1 ? 'INDEX(' + A + ',' + m(H[SHEET_ORDER_[i + 1]]) + '-1)' : 'INDEX(' + A + ',ROWS(' + A + '))';
+    var rg = from + ':' + to;
+    vars.push(names[i] + ',IFERROR(SUMPRODUCT((' + rg + '<>"")*NOT(REGEXMATCH(' + rg + '&"","^\\s*(لا يوجد|/?عمليات|\\*+\\s*$)"))),0)');
+  });
+  var label = ['dept', 'new', 'shared', 'ops', 'wafd', 'trach'].map(function (k) { return '"' + L[k] + ': "&' + names[SHEET_ORDER_.indexOf(k)]; }).join('&"     |     "&');
+  return '=LET(' + vars.join(',') + ',' + label + '&"     |     المجموع: "&(' + names.join('+') + '))';
+}
+
 function ward_() {
   // every ~30 min, make sure no archived discharge lost data (cheap flag in the script cache)
-  try { var cc = CacheService.getScriptCache(); if (!cc.get('integ')) { cc.put('integ', '1', 1800); archiveIntegrity_(); } } catch (e) {}
+  if (!bgActive_()) { try { var cc = CacheService.getScriptCache(); if (!cc.get('integ')) { cc.put('integ', '1', 1800); archiveIntegrity_(); } } catch (e) {} }
   var data = readInpatient_();
+  try { if (ensureSections_(data)) data = readInpatient_(); } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'sections: ' + e); } catch (e2) {} }
   var meta = metaAll_();
   var imgs = imagesAll_();
   var tasks = rows_(CFG.TASKS).filter(function (t) { return t.status !== 'done'; });
@@ -561,6 +613,56 @@ function noteEdit_(d, u) {
   return true;
 }
 
+var MOVE_TO_ = { labs: 'LABS', imaging: 'IMAGING', surg: 'SURG', culture: 'CULTURE', meds: 'MEDS', hx: 'HX', biopsy: 'BIOPSY', other: 'OTHER' };
+
+// Text written in the progress note by mistake (labs, CT, op note...) moves to its own column.
+function moveText_(d, u) {
+  var moves = d.moves && d.moves.length ? d.moves : [{ part: d.part, to: d.to }];
+  moves.forEach(function (m) {
+    if (!MOVE_TO_[m.to]) throw new Error('اختار وين بدك تنقل الكلام');
+    if (!String(m.part || '').trim()) throw new Error('حدد الكلام اللي بدك تنقله');
+  });
+  var f = findRow_(d.id);
+  var cell = f.sh.getRange(f.row, C.PROGRESS);
+  var notes = cell.getDisplayValue().split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var i = Number(d.index);
+  var norm = function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
+  if (!(i >= 0 && i < notes.length) || norm(notes[i]) !== norm(d.old))
+    throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
+  var note = notes[i];
+  var dm = note.match(/^(\d{1,2})\/(\d{1,2})\/\d{4}/);
+  var stamp = dm ? Number(dm[1]) + '/' + Number(dm[2]) : '';
+  // locate every part first so nothing is written if one is missing
+  var found = moves.map(function (m) {
+    var part = String(m.part).trim(), at = note.indexOf(part);
+    if (at < 0) {
+      var rx = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      var mm = note.match(new RegExp(rx));
+      if (!mm) throw new Error('الكلام المحدد مش موجود بالملاحظة. انسخه منها زي ما هو.');
+      at = mm.index; part = mm[0];
+    }
+    return { at: at, part: part, key: MOVE_TO_[m.to], to: m.to };
+  });
+  found.forEach(function (m) {
+    var dest = f.sh.getRange(f.row, C[m.key]);
+    var clean = m.part.replace(/\s*\n\s*/g, '\n').trim();
+    if (m.key === 'MEDS') clean.split(/\n|,(?![^()]*\))/).forEach(function (x) { x = x.trim().replace(/^[-•]\s*/, ''); if (x) appendLine_(dest, '- ' + x); });
+    else if (m.key === 'HX') appendLine_(dest, clean);
+    else appendLine_(dest, (stamp ? stamp + ': ' : '') + clean);
+  });
+  found.sort(function (a, b) { return b.at - a.at; }).forEach(function (m) {
+    var at = note.indexOf(m.part, m.at) === m.at ? m.at : note.indexOf(m.part);
+    if (at >= 0) note = note.slice(0, at) + note.slice(at + m.part.length);
+  });
+  var rest = note.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/[ \t]{3,}/g, '  ').trim();
+  if (!rest || (dm && rest.replace(dm[0], '').replace(/[\s.,:;-]/g, '') === '')) notes.splice(i, 1);
+  else notes[i] = rest;
+  if (notes.length) setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));
+  else cell.setValue('');
+  log_(u, 'text moved', f.name, found.map(function (m) { return m.to + ': ' + m.part.slice(0, 200); }).join(' | '));
+  return true;
+}
+
 function setProgressRich_(cell, newest, old) {
   var full = old ? newest + '\n\n' + old : newest;
   var black = SpreadsheetApp.newTextStyle().setBold(true).setForegroundColor('#000000').setFontSize(10).build();
@@ -641,8 +743,20 @@ function operation_(d, u) {
       m.opPlanned = { date: longDate_(nd), name: (m.opPlanned && m.opPlanned.name) || '' };
     }
     appendPlan_(pcell, shortDate_(cd) + ': ' + (nd ? 'Postponed (' + d.reason.trim() + '); rescheduled to ' + shortDate_(nd) + '.' : 'Operation not done (' + d.reason.trim() + ').'));
-    m.opCancelled = { date: cd, reason: d.reason, newDate: nd, by: u.name };
+    // Postponed to a new date = the operation is still due (it must be recorded or postponed again before discharge).
+    // No new date = no operation in this admission (discharge allowed without one); the waitlist keeps the case.
+    m.opPostponed = (m.opPostponed || []).concat([{ date: cd, reason: d.reason, newDate: nd, by: u.name }]);
+    if (nd) delete m.opCancelled; else m.opCancelled = { date: cd, reason: d.reason, newDate: '', by: u.name };
     metaSet_(d.id, m);
+    // waitlist: a postponed case is never marked Done; it gets the new date, or stays on the list with no date
+    if (f.section === 'wafd' || f.section === 'ops' || m.waitlistRow) {
+      try {
+        var wsh = wlSheet_(), wf = null;
+        try { wf = wlFind_(wsh, m.waitlistRow, f.cells[C.NAME - 1], f.cells[C.ID - 1]); } catch (e) {}
+        if (wf && !String(wf.r[10]).trim()) wlAction_({ row: wf.row, name: f.cells[C.NAME - 1], nid: f.cells[C.ID - 1], action: nd ? 'reschedule' : 'unschedule',
+          newDate: nd ? longDate_(nd) : '', reason: 'operation postponed: ' + d.reason.trim(), wafd: f.section === 'wafd' }, u);
+      } catch (e) { log_(u, 'waitlist postpone failed', f.name, String(e)); }
+    }
     if (nd && (f.section === 'wafd' || f.section === 'ops')) { try { moveRow_(d.id, f.section, longDate_(nd)); } catch (e) { log_(u, 'move after postpone failed', f.name, String(e)); } }
     log_(u, 'operation cancelled', f.name, d.reason + (nd ? ' -> ' + nd : ''));
     return true;
@@ -1031,7 +1145,28 @@ function moveRow_(id, to, opDate) {
 }
 
 /** After the morning meeting: new admissions -> department cases; operated cases -> department cases. */
+/* Background work runs from a 15-minute time trigger, not while a doctor waits for the page:
+   the after-meeting move, the وفد sync (every ~30 min, 6:00-23:00) and the archive integrity check.
+   Time triggers call the global rollover() with an event object. */
+function bgTick_() {
+  try { maybeRollover_(); } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'rollover: ' + e); } catch (e2) {} }
+  var cc = CacheService.getScriptCache(), hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
+  if (hm >= '06:00' && hm <= '23:00' && !cc.get('wafdsync')) maybeSyncWafd_();
+  if (!cc.get('integ')) { cc.put('integ', '1', 1800); try { archiveIntegrity_(); } catch (e) {} }
+  PropertiesService.getScriptProperties().setProperty('BG_LAST', String(Date.now()));
+}
+function bgActive_() { var t = Number(PropertiesService.getScriptProperties().getProperty('BG_LAST') || 0); return Date.now() - t < 40 * 60000; }
+function ensureBgTrigger_() {
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('BG_TRIGGER') === '1') return;
+  try {
+    var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'rollover' && t.getEventType() === ScriptApp.EventType.CLOCK && p.getProperty('BG_TRIGGER_ID') === t.getUniqueId(); });
+    if (!has) { var tr = ScriptApp.newTrigger('rollover').timeBased().everyMinutes(15).create(); p.setProperty('BG_TRIGGER_ID', tr.getUniqueId()); }
+    p.setProperty('BG_TRIGGER', '1');
+  } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'bg trigger: ' + e); } catch (e2) {} }
+}
 function rollover(force) {
+  if (force && typeof force === 'object') { bgTick_(); return { moved: [] }; }   // time trigger
   var t = today_(), p = PropertiesService.getScriptProperties();
   if (!force && p.getProperty('ROLLOVER') === t) return { moved: [] };
   if (!force && !isMeetingDay_()) { p.setProperty('ROLLOVER', t); return { moved: [] }; }

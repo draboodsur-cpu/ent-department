@@ -181,6 +181,8 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     assert.match(plan, /12\/12: Postponed \(TIME\); rescheduled to 15\/12\./);
     assert.equal(r2.meta.opPlanned.date, '15/12/2026');
   });
+  t('postponed to a new date: the operation is still due (not cancelled), history kept', () => { assert(r2.needsOp); assert(!r2.meta.opCancelled); assert.equal(r2.meta.opPostponed.length, 1); });
+  t('postponed case is not marked Done on the waitlist', () => assert(!g.__books[WID].sheets['Form Responses 1'].data.some(r => r[1] === 'رنا يوسف عابد' && /done/i.test(r[10]))));
   t('op date before admission rejected', () => assert.match(g.call('operation', { id: rana.id, procedures: ['Bilateral FESS'], date: '11/11/2026', surgeon: 'Dr. X', biopsy: false }, T).error, /قبل تاريخ الدخول/));
   t('op date in future rejected', () => assert.match(g.call('operation', { id: rana.id, procedures: ['Bilateral FESS'], date: '20/12/2026', surgeon: 'Dr. X', biopsy: false }, T).error, /بالمستقبل/));
 }
@@ -230,6 +232,26 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   const now = k0().split(/\n\s*\n/)[0];
   call('noteEdit', { id: pid, index: 0, old: now, text: 'Date removed by mistake.' });
   t('note edit keeps the date', () => assert(k0().startsWith('12/12/2026  Date removed by mistake.')));
+}
+
+{
+  const nm = 'سامي وليد حسن';
+  const pid = call('ward').patients.find(p => p.cells[0] === nm).id;
+  const row = () => IN().find(r => r[0] === nm);
+  const n0 = () => row()[10].split(/\n\s*\n/)[0];
+  call('noteEdit', { id: pid, index: 0, old: n0(), text: '12/12/2026  Stable, afebrile. Labs: WBC 9, Hb 12. CT sinus: pansinusitis.' });
+  call('moveText', { id: pid, index: 0, old: n0(), part: 'Labs: WBC 9, Hb 12.', to: 'labs' });
+  t('move text: labs go to LABS with the note date', () => { assert(/12\/12: Labs: WBC 9, Hb 12\./.test(row()[15])); assert(!/WBC 9/.test(row()[10])); });
+  call('moveText', { id: pid, index: 0, old: n0(), part: 'CT sinus:  pansinusitis.', to: 'imaging' });
+  t('move text: CT goes to IMAGING (spacing tolerated)', () => { assert(/12\/12: CT sinus: pansinusitis\./.test(row()[16])); assert.equal(n0(), '12/12/2026  Stable, afebrile.'); });
+  t('move text refuses text not in the note', () => assert.match(g.call('moveText', { id: pid, index: 0, old: n0(), part: 'nothing here', to: 'labs' }, T).error, /مش موجود/));
+  t('move text refuses a stale note', () => assert.match(g.call('moveText', { id: pid, index: 0, old: 'old copy', part: 'Stable', to: 'labs' }, T).error, /تغيّرت/));
+  call('noteEdit', { id: pid, index: 0, old: n0(), text: '12/12/2026  Stable, afebrile. Started Augmentin 1g bid, Otrivin. Culture sent.' });
+  call('moveText', { id: pid, index: 0, old: n0(), moves: [{ part: 'Started Augmentin 1g bid, Otrivin.', to: 'meds' }, { part: 'Culture sent.', to: 'culture' }] });
+  t('move text: several parts at once (meds as lines, culture dated)', () => { assert(/- Started Augmentin 1g bid\n- Otrivin\./.test(row()[12])); assert(/12\/12: Culture sent\./.test(row()[19])); assert.equal(n0(), '12/12/2026  Stable, afebrile.'); });
+  const before = row()[10].split(/\n\s*\n/).length;
+  call('moveText', { id: pid, index: 0, old: n0(), part: 'Stable, afebrile.', to: 'surg' });
+  t('move text: a note left with only its date is removed', () => assert.equal(row()[10] ? row()[10].split(/\n\s*\n/).length : 0, before - 1));
 }
 
 {
@@ -336,5 +358,15 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     call('dbEdit', { row: r.row, name: r.c[0], fields: { disdate: '13/12/2026', disto: 'Home', outcome: 'Improved' } });
     t('archive completion writes discharge date, destination and outcome', () => { const x = call('database').rows.find(y => y.row === r.row); assert.equal(x.c[23], '13/12/2026'); assert.equal(x.c[22], 'Home'); assert.equal(x.c[26], 'Improved'); });
   } else t('archive completion test row exists', () => assert.fail('no incomplete row in fixture'));
+}
+{
+  const nm = names();
+  t('حالات مشتركة is its own section right after حالات القسم; trach stays last', () => {
+    const d = nm.indexOf('حالات القسم'), sh = nm.indexOf('حالات مشتركة'), o = nm.indexOf('حالات العمليات'), tr = nm.indexOf('Tracheostomy cases');
+    assert(d >= 0 && sh > d && o > sh && tr > o, JSON.stringify({ d, sh, o, tr }));
+    assert(!nm.includes('حالات مشتركة - Tracheostomy cases'));
+  });
+  t('trach patients still read as trach', () => assert(call('ward').patients.some(p => p.section === 'trach')));
+  t('A2 count formula covers the shared section', () => assert(/حالات مشتركة: "&qc/.test(String(g.__books[SID].sheets['INPATIENT'].formulas && g.__books[SID].sheets['INPATIENT'].formulas['A2'] || g.__books[SID].sheets['INPATIENT'].data[1][0]))));
 }
 console.log(`\n${n} tests passed`);

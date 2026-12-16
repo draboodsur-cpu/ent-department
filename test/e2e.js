@@ -23,7 +23,7 @@ const BASE = 'http://localhost:8787/';
     await p.click('#aNote'); await p.waitForSelector('#n_text'); await shot('note');
     await p.fill('#n_text', (await p.inputValue('#n_text')) + 'Afebrile, improving.'); await p.click('#n_save'); await p.waitForSelector('.toast');
     // discharge (should require outcome + biopsy)
-    await p.click('#aDis'); await p.waitForSelector('#d_save'); await p.click('#d_save'); await p.waitForTimeout(300); await shot('discharge-errors');
+    await p.click('#aDis'); await p.waitForSelector('#d_next'); await p.click('#d_next'); await p.waitForTimeout(300); await shot('discharge-errors');
     await p.keyboard.press('Escape'); await p.evaluate(() => document.getElementById('ov').remove());
     // admission
     await p.goto(BASE + '#admit'); await p.waitForSelector('#a_name');
@@ -34,7 +34,7 @@ const BASE = 'http://localhost:8787/';
     // surgery case discharge -> needs operation
     await p.goto(BASE + '#ward'); await p.waitForSelector('.pc');
     const id = await p.evaluate(() => { const el = [...document.querySelectorAll('.pc')].find(e => e.textContent.includes('رنا يوسف')); return el && el.dataset.p; });
-    await p.goto(BASE + '#p/' + id); await p.waitForSelector('#aDis'); await p.click('#aDis'); await p.waitForSelector('#d_save'); await shot('discharge-needs-op');
+    await p.goto(BASE + '#p/' + id); await p.waitForSelector('#aDis'); await p.click('#aDis'); await p.waitForSelector('#d_next'); await shot('discharge-needs-op');
     await p.evaluate(() => document.getElementById('ov').remove());
     // meeting
     await p.goto(BASE + '#meeting'); await p.waitForSelector('#mcard'); await shot('meeting');

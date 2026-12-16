@@ -5,7 +5,7 @@ const { makeContext } = require('./gas-mock');
 const base = makeContext(fixture, { now: new Date('2026-12-12T07:00:00Z') }); // reuse mocked services
 const ctx = { console };
 for (const k of ['SpreadsheetApp', 'Utilities', 'PropertiesService', 'CacheService', 'LockService', 'ContentService', 'ScriptApp', 'Logger', 'Date']) ctx[k] = base[k];
-const files = { 'server.js': fs.readFileSync('dist/server.js', 'utf8'), 'web.html': fs.readFileSync('dist/web.html', 'utf8') };
+const files = { 'server.js': fs.readFileSync('dist/server.js', 'utf8'), 'web.html': fs.readFileSync('dist/web.html', 'utf8'), 'app.js': fs.readFileSync('dist/app.js', 'utf8') };
 ctx.DriveApp = Object.assign({}, base.DriveApp, { getFolderById: id => ({ getFilesByName: n => { let done = false; return { hasNext: () => !done, next: () => { done = true; return { getLastUpdated: () => new Date(), getBlob: () => ({ getDataAsString: () => files[n] }) }; } }; }, createFile: base.DriveApp.createFolder().createFile }) });
 ctx.ScriptApp = Object.assign({}, base.ScriptApp, { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/X/exec' }) });
 let served = null;
@@ -20,5 +20,9 @@ const W = JSON.parse(ctx.rpc(JSON.stringify({ action: 'ward', token: L.token }))
 assert(W.ok && W.data.patients.length > 5);
 ctx.doGet({ parameter: {} });
 assert(served.includes('window.ENT_URL=\'https://script.google.com/macros/s/X/exec\''));
-assert(served.length > 100000);
+assert(served.length > 50000);
+const first = served; files['web.html'] = 'CHANGED'; ctx.doGet({ parameter: {} });
+assert.equal(served, first, 'second open comes from the cache');
+const J = JSON.parse(ctx.rpc(JSON.stringify({ action: '__js' })));
+assert(J.ok && J.data.includes('function route'), 'raw js fallback');
 console.log('bootstrap ok:', W.data.patients.length, 'patients, page', served.length, 'chars');

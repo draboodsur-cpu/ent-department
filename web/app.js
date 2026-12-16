@@ -42,10 +42,11 @@ const GROUPS = [
   { key: 'new',   title: 'دخول جديد',        color: 'var(--new)',  sub: 'بيتعرض بأول اجتماع' },
   { key: 'done',  title: 'حالات منجزة',     color: 'var(--done)', sub: 'انعملت العملية، بتضل هون لحد الخروج' },
   { key: 'dept',  title: 'حالات القسم',       color: 'var(--dept)' },
+  { key: 'shared', title: 'حالات مشتركة',     color: 'var(--shared)', sub: 'مرضى أقسام تانية بنتابعهم' },
   { key: 'ops',   title: 'عمليات مجدولة',      color: 'var(--op)',   sub: 'حالات العمليات والوفد' },
-  { key: 'trach', title: 'حالات مشتركة - Tracheostomy', color: 'var(--trach)' }
+  { key: 'trach', title: 'Tracheostomy', color: 'var(--trach)' }
 ];
-const SECTION_NAMES = { new: 'دخول جديد', dept: 'حالات القسم', ops: 'حالات العمليات', wafd: 'عمليات الوفد', trach: 'حالات مشتركة - Tracheostomy' };
+const SECTION_NAMES = { new: 'دخول جديد', dept: 'حالات القسم', ops: 'حالات العمليات', wafd: 'عمليات الوفد', shared: 'حالات مشتركة', trach: 'Tracheostomy' };
 const PROCS = {
   'Nose & sinus': ['Bilateral FESS','Rt FESS','Lt FESS','Revision FESS','Septoplasty','Endoscopic septoplasty','Septorhinoplasty','Bilateral inferior turbinate outfracture','Inferior turbinate reduction','Concha bullosa trimming','Polypectomy','Antrochoanal polyp excision','Frontal sinusotomy','Sphenoidotomy','Middle meatal antrostomy','Nasal packing','Silastic splints','Cauterization','Closed reduction nasal bones'],
   'Ear': ['Myringotomy + V tube','Myringoplasty','Tympanoplasty','Cortical mastoidectomy','Canal wall down mastoidectomy','Radical mastoidectomy','Meatoplasty','Ear exploration','Excision of preauricular sinus'],
@@ -211,13 +212,13 @@ function alertsOf(p) {
     else out.push({ c: 'p-amb', t: 'Culture مستنية النتيجة', k: 'culture-wait' });
   }
   // labs not repeated
-  if (g === 'dept' || g === 'new') {
+  if (g === 'dept' || g === 'shared' || g === 'new') {
     const ld = lastDateIn(c[K.LABS]); const doa = pd(c[K.DOA]);
     if (ld && daysBetween(ld, t) > 3) out.push({ c: 'p-amb', t: 'آخر Labs ' + ld.getDate() + '/' + (ld.getMonth() + 1), k: 'labs' });
     else if (!ld && doa && daysBetween(doa, t) >= 2 && g === 'dept') out.push({ c: 'p-amb', t: 'ما في Labs مسجلة', k: 'labs' });
   }
   // no daily note
-  if (g === 'dept' || g === 'trach' || g === 'done') {
+  if (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') {
     const last = notesOf(c[K.PROGRESS])[0]; const nd = last ? firstDateIn(last) : null; const doa = pd(c[K.DOA]);
     if (nd && daysBetween(nd, t) >= 2) out.push({ c: 'p-red', t: 'ما في ملاحظة من ' + daysBetween(nd, t) + ' أيام', k: 'note' });
     else if (!nd && doa && daysBetween(doa, t) >= 1) out.push({ c: 'p-red', t: 'ما في ولا ملاحظة يومية', k: 'note' });
@@ -248,6 +249,43 @@ function alertsOf(p) {
   const tasks = (S.ward.tasks || []).filter(x => x.patient === p.id);
   if (tasks.length) out.push({ c: 'p-blu', t: tasks.length + ' مهمة مفتوحة', k: 'task' });
   return out;
+}
+
+/* What must be done TODAY for each patient (Dr. Abood 16/12: nothing may be left un-updated). Each item has
+   its own buttons, so the resident answers it in one tap: operation done / postponed / patient did not come,
+   discharged after the operation, today's note. */
+function lastNoteDate(p) { const n = notesOf(p.cells[K.PROGRESS])[0]; return n ? firstDateIn(n) : null; }
+function dutiesOf(p) {
+  const t = today(), out = [], now = new Date(), g = groupOf(p), c = p.cells;
+  const noteToday = (() => { const d = lastNoteDate(p); return d && daysBetween(d, t) === 0; })();
+  if (p.meta && p.meta.autoAdded && (!c[K.WARD] || !c[K.ID] || !c[K.MOBILE] || !dxIsCoded(c[K.DX]) || !c[K.MEDS]))
+    out.push({ t: 'انضاف من قائمة الوفد: كمّل بيانات الدخول', a: [['edit', '✎ كمّل البيانات']] });
+  if (!p.opDone && (p.section === 'ops' || p.section === 'wafd' || p.needsOp)) {
+    const sd = scheduledOpDate(p);
+    if (sd && sd <= t) out.push({ t: daysBetween(sd, t) === 0 ? 'اليوم يوم العملية: شو صار؟' : 'العملية كانت ' + sd.getDate() + '/' + (sd.getMonth() + 1) + ' وما انسجلت', red: daysBetween(sd, t) > 0 || now.getHours() >= 14,
+      a: [['op', '✓ انعملت'], ['post', '⏸ تأجلت'], ['cancel', '✕ ما دخل']] });
+  }
+  if (p.opDone && (p.section === 'ops' || p.section === 'wafd')) {
+    const od = pd(p.opDone), n = od ? daysBetween(od, t) : 0;
+    if (n >= 1 && !noteToday) out.push({ t: 'اليوم ' + n + ' بعد العملية: طلع ولا لسا؟', red: n >= 2, a: [['dis', '🏠 طلع (خروج)'], ['note', '✎ لسا، اكتب ملاحظة']] });
+  }
+  if (!out.length && !noteToday && (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') && now.getHours() >= 11) {
+    const doa = pd(c[K.DOA]);
+    if (doa && daysBetween(doa, t) >= 1) out.push({ t: 'ما انكتبت ملاحظة اليوم', a: [['note', '✎ اكتب']] });
+  }
+  return out;
+}
+function dutyAct(p, k) {
+  if (k === 'op') opSheet(p); else if (k === 'post') postponeSheet(p); else if (k === 'cancel') cancelAdmSheet(p);
+  else if (k === 'dis') dischargeSheet(p); else if (k === 'note') noteSheet(p); else if (k === 'edit') editSheet(p);
+}
+function dutiesPanel(pts) {
+  const items = pts.flatMap(p => dutiesOf(p).map(d => ({ p, d })));
+  if (!items.length) return `<div class="duties ok">✓ كل المرضى محدّثين اليوم</div>`;
+  items.sort((a, b) => (b.d.red ? 1 : 0) - (a.d.red ? 1 : 0));
+  return `<div class="duties"><div class="dh">لازم ينعمل اليوم <span class="cnt">${items.length}</span></div>
+    ${items.map(({ p, d }) => `<div class="duty ${d.red ? 'red' : ''}"><div class="grow" data-open="${p.id}"><b>${esc(p.cells[K.NAME])}</b><div>${esc(d.t)}</div></div>
+      <div class="dbtns">${d.a.map(([k, l]) => `<button class="btn sm ${k === 'op' || k === 'note' || k === 'edit' ? 'b-pri' : k === 'dis' ? 'b-grn' : 'b-ghost'}" data-duty="${p.id}|${k}">${l}</button>`).join('')}</div></div>`).join('')}</div>`;
 }
 
 /* ---------------------------------------------------------------- apps bar (shared with MCQ / OSCE / Residency) */
@@ -315,10 +353,31 @@ function logout(silent) {
 }
 
 /* ----------------------------------------------------------------- ward */
+/* Opens at once from the last copy saved on this device, then refreshes from the sheet in the background
+   (the page is redrawn when the fresh copy arrives, unless a form is open or someone is typing). */
 async function loadWard(force) {
   if (S.ward && !force) return S.ward;
+  if (!S.ward && !force) {
+    const c = store.getItem('ent_c_ward');
+    if (c) { try { S.ward = JSON.parse(c); refreshBg('ward'); return S.ward; } catch (e) {} }
+  }
   S.ward = await api('ward');
   return S.ward;
+}
+const BG = {};
+async function refreshBg(what) {
+  if (BG[what]) return; BG[what] = 1; syncDot(true);
+  try {
+    const fresh = await api(what);
+    if (what === 'ward') S.ward = fresh; else if (what === 'database') { S.db = fresh; }
+    const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
+    if (!S.modal && !typing && !$('#meet')) route(); else S.pendingRedraw = true;
+  } catch (e) {} finally { BG[what] = 0; syncDot(false); }
+}
+function syncDot(on) {
+  let d = document.getElementById('syncdot');
+  if (!on) { if (d) d.remove(); return; }
+  if (!d) { d = document.createElement('div'); d.id = 'syncdot'; d.textContent = 'بيتحدّث…'; document.body.appendChild(d); }
 }
 function pcard(p) {
   const c = p.cells, g = groupOf(p), day = dayOfStay(p), al = alertsOf(p).slice(0, 4);
@@ -348,7 +407,7 @@ function renderWard() {
   const nextMeet = nextMeetingLabel();
   const presenting = gr.new.length + gr.done.length;
   const f = S.filter;
-  const filters = [['all', 'الكل'], ['new', 'دخول جديد'], ['dept', 'القسم'], ['ops', 'عمليات'], ['trach', 'Trach'], ['alerts', 'تنبيهات']];
+  const filters = [['all', 'الكل'], ['new', 'دخول جديد'], ['dept', 'القسم'], ['shared', 'مشتركة'], ['ops', 'عمليات'], ['trach', 'Trach'], ['alerts', 'تنبيهات']];
   let body = '';
   GROUPS.forEach(g => {
     let list = gr[g.key] || [];
@@ -372,6 +431,7 @@ function renderWard() {
       <div class="grow"><div style="font-weight:700;font-size:15px">${esc(nextMeet)}</div>
       <div style="font-size:12px;opacity:.75">${gr.new.length} دخول جديد · ${gr.done.length} حالات منجزة · ${pts.length} حالة</div></div>
       <a class="go" href="#meeting">ابدأ</a></div>
+    ${dutiesPanel(pts)}
     ${allAlerts.length ? `<div class="alertbox" id="alerts"><b>⚠️ ${allAlerts.length} أشياء لازم تنعمل</b><div>${esc(summarizeAlerts(allAlerts))}</div></div>` : ''}
     <div class="search" style="margin-top:12px">${ICON.search}<input class="inp" id="wq" placeholder="ابحث باسم المريض أو التشخيص"></div>
     <div class="seg" style="margin-top:10px">${filters.map(([k, t2]) => `<button data-f="${k}" class="${f === k ? 'on' : ''}">${t2}</button>`).join('')}</div>
@@ -381,6 +441,8 @@ function renderWard() {
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; renderWard(); });
   $('#refresh').onclick = async e => { await run(e.currentTarget, () => loadWard(true)); renderWard(); };
   if ($('#alerts')) $('#alerts').onclick = () => { S.filter = 'alerts'; renderWard(); };
+  document.querySelectorAll('[data-duty]').forEach(b => b.onclick = e => { e.stopPropagation(); const [id, k] = b.dataset.duty.split('|'); const p = P(id); if (p) dutyAct(p, k); });
+  document.querySelectorAll('.duty [data-open]').forEach(b => b.onclick = () => { location.hash = '#p/' + b.dataset.open; });
   $('#wq').oninput = e => {
     const q = norm(e.target.value);
     document.querySelectorAll('#wardbody .pc').forEach(el => { const p = P(el.dataset.p); el.style.display = !q || norm(p.cells[K.NAME] + ' ' + p.cells[K.DX] + ' ' + p.cells[K.ID]).includes(q) ? '' : 'none'; });
@@ -419,7 +481,7 @@ async function viewPatient(id, tab) {
     body = `<div class="card blk" style="border-right:4px solid #b91c1c"><div class="h">MAIN PLAN <button class="btn sm b-soft" id="editPlan" style="height:28px">تعديل</button></div>
         <div class="plan-main ltr">${esc(mainPlan(c[K.PLAN]) || '—')}</div>
         ${planUpdates(c[K.PLAN]).slice(-3).map(x => `<div class="ltr mut" style="font-size:12.5px;margin-top:3px">${esc(x)}</div>`).join('')}</div>
-      <div class="card blk"><div class="h">DAILY PROGRESS <span>${notes[0] ? `<button class="btn sm b-soft" data-editnote="0" style="height:28px">✎ تعديل</button> ` : ''}<a href="#p/${p.id}/notes">كل الملاحظات (${notes.length})</a></span></div>
+      <div class="card blk"><div class="h">DAILY PROGRESS <span>${notes[0] ? `<button class="btn sm b-soft" data-editnote="0" style="height:28px">✎ تعديل</button> <button class="btn sm b-soft" data-movenote="0" style="height:28px">↪ نقل لمكانه</button> ` : ''}<a href="#p/${p.id}/notes">كل الملاحظات (${notes.length})</a></span></div>
         ${notes[0] ? `<div class="note ltr" style="margin-top:4px">${esc(notes[0])}</div>` : '<div class="mut">ما في ملاحظات</div>'}</div>
       ${al.length ? `<div class="pills" style="margin-top:10px">${al.map(a => `<span class="pill ${a.c}">${esc(a.t)}</span>`).join('')}</div>` : ''}
       <div class="card blk"><div class="kv">
@@ -429,7 +491,7 @@ async function viewPatient(id, tab) {
       ${tasksBlock(p)}`;
   } else if (tab === 'notes') {
     body = `<div class="card blk"><div class="h">ADMISSION HISTORY & EXAMINATION</div><div class="note ltr" style="color:#54196f;font-weight:600">${esc(c[K.HX] || '—')}</div></div>` +
-      notes.map((n, i) => `<div class="card blk"><div style="text-align:left;margin-bottom:4px"><button class="btn sm b-soft" data-editnote="${i}" style="height:26px">✎ تعديل</button></div><div class="note ltr ${i ? 'old' : ''}">${esc(n)}</div></div>`).join('') +
+      notes.map((n, i) => `<div class="card blk"><div style="text-align:left;margin-bottom:4px"><button class="btn sm b-soft" data-editnote="${i}" style="height:26px">✎ تعديل</button> <button class="btn sm b-soft" data-movenote="${i}" style="height:26px">↪ نقل لمكانه</button></div><div class="note ltr ${i ? 'old' : ''}">${esc(n)}</div></div>`).join('') +
       `<div class="card blk"><div class="h">PLAN</div><div class="note ltr">${esc(c[K.PLAN])}</div></div>`;
   } else if (tab === 'inv') {
     body = ['LABS', 'IMAGING', 'CULTURE', 'BIOPSY', 'RESULT', 'OTHER TREATMENTS'].map((h, i) => {
@@ -458,17 +520,21 @@ async function viewPatient(id, tab) {
       ${day ? `<div class="dayb"><b>${day}</b><span style="font-size:10.5px;opacity:.8">يوم</span></div>` : ''}</div>
       <div class="en" style="margin-top:12px;font-size:15.5px;font-weight:600;text-align:right;display:block">${esc(c[K.DX])}</div>
       ${p.opDone ? `<div class="pill p-vio" style="margin-top:8px">✓ العملية انعملت ${esc(p.opDone)}</div>` : ''}</div>
-    <div class="pad"><div class="seg" style="margin-top:12px">${tabs.map(([k, t]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="pad">${dutiesOf(p).map(d => `<div class="duty ${d.red ? 'red' : ''}" style="margin-top:12px"><div class="grow"><div>${esc(d.t)}</div></div><div class="dbtns">${d.a.map(([k, l]) => `<button class="btn sm ${k === 'op' || k === 'note' || k === 'edit' ? 'b-pri' : k === 'dis' ? 'b-grn' : 'b-ghost'}" data-pduty="${k}">${l}</button>`).join('')}</div></div>`).join('')}
+    <div class="seg" style="margin-top:12px">${tabs.map(([k, t]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${body}
     <div style="height:70px"></div>
-    <div class="actbar"><button class="btn b-pri" id="aNote">✎ ملاحظة اليوم</button><button class="btn b-ghost" id="aOp">✓ عملية</button><button class="btn b-ghost" id="aDis" style="color:#b91c1c">خروج</button></div></div>`;
+    <div class="actbar"><button class="btn b-pri" id="aNote">✎ ملاحظة اليوم</button><button class="btn b-ghost" id="aOp">✓ عملية</button><button class="btn b-ghost" id="aDis" style="color:#15803d">🏠 خروج</button><button class="btn b-ghost" id="aMore" title="كل الإجراءات">⋯</button></div></div>`;
   shell('ward', html);
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { location.hash = '#p/' + p.id + '/' + b.dataset.t; });
   $('#aNote').onclick = () => noteSheet(p);
   $('#aOp').onclick = () => opSheet(p);
   $('#aDis').onclick = () => dischargeSheet(p);
+  $('#aMore').onclick = () => actionsMenu(p);
+  document.querySelectorAll('[data-pduty]').forEach(b => b.onclick = () => dutyAct(p, b.dataset.pduty));
   if ($('#editPlan')) $('#editPlan').onclick = () => planSheet(p);
   document.querySelectorAll('[data-editnote]').forEach(b => b.onclick = () => noteEditSheet(p, +b.dataset.editnote));
+  document.querySelectorAll('[data-movenote]').forEach(b => b.onclick = () => moveTextSheet(p, +b.dataset.movenote));
   if ($('#addInv')) $('#addInv').onclick = () => invSheet(p);
   if ($('#editAll')) $('#editAll').onclick = () => editSheet(p);
   if ($('#cancAdm')) $('#cancAdm').onclick = () => cancelAdmSheet(p);
@@ -505,7 +571,7 @@ function modal(html, onMount) {
   onMount && onMount(ov);
   return ov;
 }
-function closeModal() { const o = $('#ov'); if (o) o.remove(); S.modal = false; }
+function closeModal() { const o = $('#ov'); if (o) o.remove(); S.modal = false; if (S.pendingRedraw) { S.pendingRedraw = false; setTimeout(route, 0); } }
 /* ---------------------------------------------- approved diagnoses (ICD-10 / ICD-9-CM) */
 const DXL = window.ENT_DX || [];
 const DX_RE = /^(.*?)(?: \((Rt|Lt|Bilateral)\))? \[ICD-10 ([^ |\]]+) \| ICD-9 ([^\]]+)\]$/;
@@ -614,6 +680,40 @@ function noteEditSheet(p, i) {
       if (val('ne_text') === old.trim()) { closeModal(); return; }
       await run(e.currentTarget, () => api('noteEdit', { id: p.id, index: i, old, text: val('ne_text') }));
       afterSave('انعدلت الملاحظة', p.id);
+    };
+  });
+}
+
+/* ---------------------------------------------- move misplaced note text */
+const MOVE_DEST = [['', 'يضل بالملاحظة'], ['labs', 'Labs'], ['imaging', 'Imaging (CT/MRI/X-ray)'], ['surg', 'Surgeries'], ['culture', 'Culture'], ['meds', 'Medications'], ['biopsy', 'Biopsy'], ['hx', 'History & Exam'], ['other', 'Other tx']];
+function guessDest(t) {
+  if (/\b(culture|c\/s|swab)\b/i.test(t)) return 'culture';
+  if (/\b(ct|mri|x-?ray|cxr|u\/s|ultrasound|imaging|scan|cbct)\b/i.test(t)) return 'imaging';
+  if (/\b(labs?|wbc|hb|hgb|plt|crp|esr|cbc|kft|lft|creat(inine)?|urea|inr|ptt?|ldh|rbs|glucose|na\+?|k\+)\b\s*[:=]?\s*\d/i.test(t) || /^\s*labs?\s*:/i.test(t)) return 'labs';
+  if (/\b(operation|op note|op\.? note|underwent|under g\.?a|procedure done|intra-?op|findings?:)\b/i.test(t)) return 'surg';
+  if (/\b(biopsy|histopath)/i.test(t)) return 'biopsy';
+  return '';
+}
+function noteSegments(note) {
+  const dm = note.match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
+  const body = dm ? note.slice(dm[0].length) : note;
+  return body.split(/\n+/).flatMap(l => l.split(/(?<=[.;])\s+(?=[A-Z0-9(])/)).map(x => x.trim()).filter(x => x && !/^[\s.,:;-]+$/.test(x));
+}
+function moveTextSheet(p, i) {
+  const old = notesOf(p.cells[K.PROGRESS])[i]; if (!old) return;
+  const segs = noteSegments(old);
+  if (!segs.length) return;
+  const opts = sel => MOVE_DEST.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
+  modal(`<h2>↪ نقل كلام لمكانه الصح</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · اختار لكل جملة مكانها. الجمل اللي بتنقلها بتنشال من الملاحظة وبتنضاف لعمودها بتاريخ الملاحظة.</div>
+    <div class="mvlist">${segs.map((x, k) => { const g = guessDest(x); return `<div class="mvrow ${g ? 'on' : ''}" data-mv="${k}"><div class="ltr mvtxt">${esc(x)}</div><select class="inp" data-mvto="${k}">${opts(g)}</select></div>`; }).join('')}</div>
+    <div class="mut" style="font-size:12px;margin-top:6px">اللي مكتوب جنبه اسم عمود هو اقتراح، غيّره إذا مش صح.</div>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="mv_save">نقل</button></div>`, () => {
+    document.querySelectorAll('[data-mvto]').forEach(s => s.onchange = () => s.closest('.mvrow').classList.toggle('on', !!s.value));
+    $('#mv_save').onclick = async e => {
+      const moves = [...document.querySelectorAll('[data-mvto]')].filter(s => s.value).map(s => ({ part: segs[+s.dataset.mvto], to: s.value }));
+      if (!moves.length) { toast('اختار مكان لجملة وحدة على الأقل'); return; }
+      await run(e.currentTarget, () => api('moveText', { id: p.id, index: i, old, moves }));
+      afterSave('انتقل الكلام لمكانه', p.id);
     };
   });
 }
@@ -766,12 +866,64 @@ function opSheet(p) {
     $('#o_cancel').onclick = () => cancelOpSheet(p);
   });
 }
-function cancelOpSheet(p) {
-  modal(`<h2>العملية ما انعملت</h2>${field('السبب', 'c_reason', { req: true, ltr: true, ph: 'e.g. Postponed: high INR / URTI / no OR time' })}
-    <div class="two">${field('كان المفروض تنعمل بتاريخ', 'c_date', { type: 'date', value: dmyToIso(todayStr()) })}${field('الموعد الجديد (إذا تأجلت)', 'c_new', { type: 'date' })}</div>
-    <div class="mut" style="font-size:12px">إذا تأجلت لبكرة أو ليوم تاني، حط الموعد الجديد وبيتعدل الـ MAIN PLAN لحاله.</div>
-    <div class="foot"><button class="btn b-pri" style="width:100%" id="c_save">حفظ</button></div>`, () => {
-    $('#c_save').onclick = async e => { if (!needAll([['c_reason', 'اكتب السبب']])) return; await run(e.currentTarget, () => api('operation', { id: p.id, cancelled: true, reason: val('c_reason'), date: isoToDmy(val('c_date')), newDate: val('c_new') ? isoToDmy(val('c_new')) : '' })); afterSave('انحفظ', p.id); };
+const POSTPONE_REASONS = [['التخدير ألغاها', 'Cancelled by anesthesia'], ['INR / تحاليل عالية', 'Abnormal labs (INR)'], ['URTI / مريض', 'URTI / unwell'], ['ما في وقت بالعمليات', 'No OR time'],
+  ['قرار الجراح / الوفد', 'Surgeon / team decision'], ['المريض رفض', 'Patient refused'], ['سبب آخر', '']];
+/* The operation did not happen on its day. Postponed to a new date = still due (it stays on the ops list and on the
+   waitlist with the new date). No new date = no operation this admission: the waitlist keeps the case with no date
+   (never marked Done), and the patient stays, goes home, or the admission is cancelled. */
+function postponeSheet(p) {
+  const sd = scheduledOpDate(p), dflt = sd && sd <= today() ? fmt(sd) : todayStr();
+  modal(`<h2>⏸ العملية ما انعملت</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])}</div>
+    <div class="lab">السبب<span class="req">*</span></div>
+    <div class="chk" id="pp_rs">${POSTPONE_REASONS.map(([a, e]) => `<button type="button" class="chip ar" data-pr="${esc(e)}" data-pa="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+    <div class="errt hide" id="pp_rs_e">اختار السبب</div>
+    <div id="pp_otw" class="hide">${field('اكتب السبب', 'pp_other', { req: true, ltr: true })}</div>
+    ${field('تفاصيل (اختياري)', 'pp_det', { ltr: true, ph: 'e.g. INR 1.8, recheck tomorrow' })}
+    ${field('كانت مفروض تنعمل بتاريخ', 'pp_date', { type: 'date', value: dmyToIso(dflt) })}
+    <div class="lab">الموعد الجديد<span class="req">*</span></div>
+    <div class="seg" id="pp_mode"><button type="button" data-pm="date" class="on">في موعد جديد</button><button type="button" data-pm="none">بدون موعد</button></div>
+    <div id="pp_ndw">${field('الموعد الجديد', 'pp_new', { type: 'date', req: true })}</div>
+    <div id="pp_now" class="hide"><div class="lab">والمريض؟<span class="req">*</span></div>
+      <div class="seg" id="pp_pt"><button type="button" data-pt="stay" class="on">بيضل بالقسم</button><button type="button" data-pt="dis">طلع (خروج)</button><button type="button" data-pt="cancel">ما دخل (إلغاء الدخول)</button></div>
+      <div class="mut" style="font-size:11.5px;margin-top:4px">بيضل اسمه بقائمة الانتظار بدون موعد. ما بينحط Done إلا لما تنعمل العملية فعلاً.</div></div>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="pp_save">حفظ</button></div>`, () => {
+    let rs = '', ra = '', mode = 'date', pt = 'stay';
+    document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { rs = b.dataset.pr; ra = b.dataset.pa; document.querySelectorAll('[data-pr]').forEach(x => x.classList.toggle('on', x === b)); $('#pp_otw').classList.toggle('hide', !!rs); $('#pp_rs_e').classList.add('hide'); });
+    document.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { mode = b.dataset.pm; document.querySelectorAll('[data-pm]').forEach(x => x.classList.toggle('on', x === b)); $('#pp_ndw').classList.toggle('hide', mode !== 'date'); $('#pp_now').classList.toggle('hide', mode === 'date'); });
+    document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { pt = b.dataset.pt; document.querySelectorAll('[data-pt]').forEach(x => x.classList.toggle('on', x === b)); });
+    $('#pp_save').onclick = async e => {
+      let ok = true;
+      if (!ra) { $('#pp_rs_e').classList.remove('hide'); ok = false; }
+      if (ra && !rs && !needAll([['pp_other', 'اكتب السبب']])) ok = false;
+      if (mode === 'date') { if (!needAll([['pp_new', 'اختار الموعد الجديد']])) ok = false; else { const nd = pd(isoToDmy(val('pp_new'))); if (nd && nd < today()) { toast('الموعد الجديد بالماضي', true); ok = false; } } }
+      if (!ok) return;
+      const reason = (rs || val('pp_other')) + (val('pp_det') ? ' - ' + val('pp_det') : '');
+      await run(e.currentTarget, () => api('operation', { id: p.id, cancelled: true, reason, date: isoToDmy(val('pp_date')), newDate: mode === 'date' ? isoToDmy(val('pp_new')) : '' }));
+      if (mode === 'none' && pt === 'dis') { await loadWard(true); closeModal(); const q = P(p.id); toast('انحفظ التأجيل. كمّل الخروج'); if (q) setTimeout(() => dischargeSheet(q), 60); return; }
+      if (mode === 'none' && pt === 'cancel') { await loadWard(true); closeModal(); const q = P(p.id); if (q) setTimeout(() => cancelAdmSheet(q, { fromPostpone: true }), 60); return; }
+      afterSave(mode === 'date' ? 'تأجلت العملية لـ ' + isoToDmy(val('pp_new')).split('/').slice(0, 2).join('/') : 'انحفظ: العملية ما انعملت', p.id);
+    };
+  });
+}
+function cancelOpSheet(p) { postponeSheet(p); }
+
+/* Everything that can be done for a patient, each on its own screen. */
+function actionsMenu(p) {
+  const canCancel = !p.opDone && !((p.meta && p.meta.ops) || []).length;
+  const surg = p.section === 'ops' || p.section === 'wafd' || p.needsOp;
+  const items = [
+    ['note', '✎', 'ملاحظة اليوم', 'Daily progress'],
+    ['op', '✓', 'تسجيل عملية انعملت', 'بتنكتب بالـ SURGERIES وبقائمة الانتظار Done'],
+    surg && !p.opDone ? ['post', '⏸', 'العملية ما انعملت / تأجلت', 'التخدير، تحاليل، وقت… مع موعد جديد'] : null,
+    ['plan', '☰', 'تعديل الخطة', 'MAIN PLAN + تحديثات'],
+    ['inv', '🧪', 'إضافة Labs / Imaging / Culture', 'كل إشي بخانته'],
+    ['edit', '✎', 'تعديل بيانات المريض', 'الاسم، الهوية، القسم، التشخيص…'],
+    ['dis', '🏠', 'خروج', 'ينتقل للأرشيف'],
+    canCancel ? ['cancel', '✕', 'إلغاء الدخول', 'مسجّل بس ما دخل فعلاً'] : null
+  ].filter(Boolean);
+  modal(`<h2>${esc(p.cells[K.NAME])}</h2><div class="actlist">${items.map(([k, i, t, sub]) => `<button class="actrow ${k === 'dis' ? 'grn' : k === 'cancel' ? 'red' : ''}" data-act="${k}"><span class="ai">${i}</span><span class="grow"><b>${t}</b><small>${esc(sub)}</small></span><span class="mut">‹</span></button>`).join('')}</div>`, () => {
+    document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const k = b.dataset.act; closeModal(); setTimeout(() => {
+      if (k === 'plan') planSheet(p); else if (k === 'inv') invSheet(p); else dutyAct(p, k); }, 30); });
   });
 }
 
@@ -782,14 +934,16 @@ function dischargeSheet(p) {
   const bxAnswered = !!(p.meta && p.meta.biopsyAnswered);
   const canCancel = !p.opDone && !((p.meta && p.meta.ops) || []).length;
   modal(`<h2>خروج: ${esc(p.cells[K.NAME])}</h2>
+    <div class="steps" id="d_steps"></div>
     ${canCancel ? `<button type="button" class="btn b-ghost sm" id="d_cancadm" style="width:100%;margin-bottom:10px">المريض ما دخل أصلاً؟ ← إلغاء الدخول</button>` : ''}
+    ${needOp || askOp ? '<div class="dstep" data-s="op">' : ''}
     ${needOp ? `<div class="banner red"><b>⛔ ما بتقدر تعمل خروج قبل ما تسجل العملية</b><div style="font-size:12px;margin-top:2px">${p.section === 'ops' || p.section === 'wafd' ? 'المريض بحالات العمليات' : 'الخطة: ' + esc(mainPlan(p.cells[K.PLAN]))} وما في عملية مسجلة.</div></div>
       <div class="seg" style="margin-top:10px"><button class="on" data-om="done">العملية انعملت</button><button data-om="no">ما انعملت</button></div>
-      <div id="dop">${opFields(p, 'd')}</div><div id="dno" class="hide">${field('ليش ما انعملت؟', 'd_reason', { req: true, ltr: true, ph: 'e.g. Refused surgery / postponed' })}</div>
-      <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>` : ''}
+      <div id="dop">${opFields(p, 'd')}</div><div id="dno" class="hide">${field('ليش ما انعملت؟', 'd_reason', { req: true, ltr: true, ph: 'e.g. Refused surgery / postponed' })}</div>` : ''}
     ${askOp ? `<div class="lab">انعملت عملية للمريض خلال هالدخول؟<span class="req">*</span></div>${yn('d_hadop')}
-      <div id="dop" class="hide"><div class="banner amb" style="font-size:12.5px">سجّل العملية أول، وبعدها بيكمل الخروج</div>${opFields(p, 'd')}</div>
-      <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>` : ''}
+      <div id="dop" class="hide"><div class="banner amb" style="font-size:12.5px">سجّل العملية أول، وبعدها بيكمل الخروج</div>${opFields(p, 'd')}</div>` : ''}
+    ${needOp || askOp ? '</div>' : ''}
+    <div class="dstep" data-s="dx">
     <div class="lab">التشخيص عند الخروج<span class="req">*</span></div>
     <div class="card" style="padding:10px 12px;box-shadow:none"><div class="ltr" style="font-weight:600;color:#1e3a8a">${esc(p.cells[K.DX] || '—')}</div>
       <label class="row" style="gap:6px;margin-top:6px;font-size:13px"><input type="checkbox" id="d_dxch"> التشخيص تغيّر عن تشخيص الدخول</label></div>
@@ -797,17 +951,21 @@ function dischargeSheet(p) {
     <div class="lab">تاريخ الخروج الفعلي<span class="req">*</span></div>
     <input class="inp" type="date" id="d_dd" value="${dmyToIso(todayStr())}" max="${dmyToIso(todayStr())}" min="${dmyToIso(p.cells[K.DOA])}">
     <div class="errt hide" id="d_dd_e"></div>
-    <div class="banner amb hide" id="d_late"></div>
+    <div class="banner amb hide" id="d_late"></div></div>
+    <div class="dstep" data-s="out">
     <div class="lab">الـ Outcome<span class="req">*</span></div>
     <div class="chk" id="d_out">${OUTCOMES.map(o => `<button type="button" class="chip ar" data-o="${o.v}">${o.t}</button>`).join('')}</div>
     <div class="errt hide" id="d_out_e">اختار الـ Outcome</div>
     <div id="d_refw" class="hide">${field('محوّل لوين؟', 'd_ref', { req: true, ph: 'e.g. Pediatric surgery / Al-Shifa' })}</div>
-    <div id="d_homew">${field('خرج إلى', 'd_to', { value: 'Home' })}</div>
+    <div id="d_homew">${field('خرج إلى', 'd_to', { value: 'Home' })}</div></div>
+    <div class="dstep" data-s="end">
     ${!bxAnswered && !needOp ? `<div id="d_bxblk"><div class="lab">انعمل Biopsy خلال هالدخول؟<span class="req">*</span></div>${yn('d_bx2')}<div id="d_bx2w" class="hide">${field('العينة', 'd_spec2', { ltr: true, req: true })}${field('الإجراء', 'd_proc2', { ltr: true })}</div></div>` : ''}
     ${field('ملخص الخروج (اختياري، بينضاف كملاحظة)', 'd_sum', { type: 'textarea', ltr: true, rows: 3, ph: 'Discharged in good condition on ... F/U clinic after 1 week.' })}
     ${field('تصنيف للأرشيف (اختياري)', 'd_cat', { list: 'cats', ph: 'مثلاً: CRSwNP / Deep neck infection' })}
     <datalist id="cats">${categories().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-    <div class="foot"><button class="btn b-red" style="width:100%" id="d_save">تأكيد الخروج ونقله للأرشيف</button>
+    <div id="d_review" class="card" style="padding:10px 12px;box-shadow:none;margin-top:10px;font-size:13px"></div></div>
+    <div class="foot"><div class="row" style="gap:8px"><button class="btn b-ghost" id="d_back" style="flex:1">‹ رجوع</button><button class="btn b-pri" id="d_next" style="flex:2">التالي ›</button></div>
+    <button class="btn b-red hide" style="width:100%" id="d_save">تأكيد الخروج ونقله للأرشيف</button>
     <div class="mut" style="font-size:11px;text-align:center;margin-top:6px">ينتقل لـ ENT DATABASE بالأعمدة الصح وينحذف من INPATIENT</div></div>`, () => {
     let mode = 'done', outcome = '';
     if ($('#d_cancadm')) $('#d_cancadm').onclick = () => { closeModal(); setTimeout(() => cancelAdmSheet(p), 50); };
@@ -823,9 +981,43 @@ function dischargeSheet(p) {
       const o = OUTCOMES.find(x => x.v === outcome); $('#d_refw').classList.toggle('hide', !o.needs); $('#d_homew').classList.toggle('hide', outcome !== 'Improved');
     });
     bindYn('d_bx2', y => $('#d_bx2w').classList.toggle('hide', !y));
+    // one step at a time: العملية → التشخيص والتاريخ → الحالة عند الخروج → تأكيد
+    const ST = [...document.querySelectorAll('#ov .dstep')].map(x => x.dataset.s);
+    const STN = { op: 'العملية', dx: 'التشخيص والتاريخ', out: 'الحالة عند الخروج', end: 'تأكيد' };
+    let si = 0;
+    const show = () => {
+      document.querySelectorAll('#ov .dstep').forEach(x => x.classList.toggle('hide', x.dataset.s !== ST[si]));
+      $('#d_steps').innerHTML = ST.map((k, i) => `<span class="${i === si ? 'on' : i < si ? 'done' : ''}">${i < si ? '✓' : i + 1} ${STN[k]}</span>`).join('');
+      $('#d_back').classList.toggle('hide', si === 0); $('#d_next').classList.toggle('hide', si === ST.length - 1); $('#d_save').classList.toggle('hide', si !== ST.length - 1);
+      if ($('#d_cancadm')) $('#d_cancadm').classList.toggle('hide', si !== 0);
+      if (ST[si] === 'end') { const o = OUTCOMES.find(x => x.v === outcome);
+        $('#d_review').innerHTML = `<b>الخروج</b><div>${esc(isoToDmy(val('d_dd')))} · ${esc(o ? o.t : '')}${val('d_ref') ? ' → ' + esc(val('d_ref')) : ''}</div><div class="ltr" style="margin-top:4px">${esc(($('#d_dxch').checked || !dxIsCoded(p.cells[K.DX])) && val('d_dx') ? val('d_dx') : p.cells[K.DX])}</div>`; }
+      $('#ov .sheet').scrollTop = 0;
+    };
+    const stepOk = k => {
+      if (k === 'op') {
+        if (needOp) return mode === 'done' ? !!getOp() : needAll([['d_reason', 'اكتب السبب']]);
+        if (askOp) { $('#d_hadop_e').textContent = 'جاوب: انعملت عملية ولا لأ'; $('#d_hadop_e').classList.toggle('hide', hadOp !== null); if (hadOp === null) return false; return hadOp ? !!getOp() : true; }
+        return true;
+      }
+      if (k === 'dx') {
+        let ok = needAll([['d_dd', 'اختار تاريخ الخروج']]); const dd = pd(isoToDmy(val('d_dd'))), doa = pd(p.cells[K.DOA]);
+        $('#d_dd_e').classList.add('hide');
+        if (dd && dd > today()) { $('#d_dd_e').textContent = 'التاريخ بالمستقبل'; $('#d_dd_e').classList.remove('hide'); ok = false; }
+        if (dd && doa && dd < doa) { $('#d_dd_e').textContent = 'قبل تاريخ الدخول'; $('#d_dd_e').classList.remove('hide'); ok = false; }
+        if (($('#d_dxch').checked || !dxIsCoded(p.cells[K.DX])) && !needAll([['d_dx', 'اختار التشخيص النهائي من القائمة المعتمدة']])) ok = false;
+        return ok;
+      }
+      if (k === 'out') { $('#d_out_e').classList.toggle('hide', !!outcome); if (!outcome) return false; const o = OUTCOMES.find(x => x.v === outcome); return !(o && o.needs && !needAll([['d_ref', 'اكتب لوين']])); }
+      return true;
+    };
+    $('#d_next').onclick = () => { if (!stepOk(ST[si])) { const er = document.querySelector('#ov .errt:not(.hide)'); er && er.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } si = Math.min(si + 1, ST.length - 1); show(); };
+    $('#d_back').onclick = () => { si = Math.max(0, si - 1); show(); };
+    show();
     const late = () => { const d = pd(isoToDmy(val('d_dd'))), t = today(); const el = $('#d_late'); if (d && d < t) { el.textContent = 'المريض خرج ' + fmt(d) + ' وإنت بتسجل الخروج اليوم ' + fmt(t) + '. بنحط ' + fmt(d) + ' بالشيت.'; el.classList.remove('hide'); } else el.classList.add('hide'); };
     $('#d_dd').onchange = late;
     $('#d_save').onclick = async e => {
+      for (let i = 0; i < ST.length; i++) if (!stepOk(ST[i])) { si = i; show(); return; }
       let ok = needAll([['d_dd', 'اختار تاريخ الخروج']]);
       const dd = pd(isoToDmy(val('d_dd'))), doa = pd(p.cells[K.DOA]);
       if (dd && dd > today()) { $('#d_dd_e').textContent = 'التاريخ بالمستقبل'; $('#d_dd_e').classList.remove('hide'); ok = false; }
@@ -863,8 +1055,8 @@ function dischargeSheet(p) {
 /* Cancel an admission that never happened (scheduled case that did not come). Not a discharge: nothing goes to
    the archive; the row is backed up and removed, and the waitlist keeps the case (new date or no date). */
 const CANCEL_REASONS = ['المريض ما إجا', 'المريض رافض / غيّر رأيه', 'تأجلت العملية', 'الجراح/الوفد ألغى', 'مش جاهز (تحاليل / مرض)', 'انسجل بالغلط', 'سبب آخر'];
-function cancelAdmSheet(p) {
-  const surg = ['ops', 'wafd'].includes(p.section);
+function cancelAdmSheet(p, o = {}) {
+  const surg = ['ops', 'wafd'].includes(p.section) && !o.fromPostpone;
   const planned = (p.meta && p.meta.opPlanned && p.meta.opPlanned.date) || '';
   modal(`<h2>إلغاء دخول: ${esc(p.cells[K.NAME])}</h2>
     <div class="banner amb" style="font-size:12.5px">للحالات اللي انسجلت (مجدولة) بس ما دخلت فعلاً. ما بتروح على الأرشيف لأنه ما صار دخول، والبيانات بتنحفظ نسخة منها بسجل البرنامج.${planned ? '<br>موعد العملية كان: <b>' + esc(planned) + '</b>' : ''}</div>
@@ -914,7 +1106,7 @@ function viewAdmit() {
     body = `<button class="card" id="wlbtn" style="width:100%;padding:12px;display:flex;align-items:center;gap:10px;border-style:dashed;border-color:#93c5fd;background:#f8fbff;text-align:right">
         <span style="font-size:18px">🔎</span><span class="grow"><b>جاي من قائمة الانتظار؟</b><div class="mut" style="font-size:11.5px">ابحث بالاسم وبتتعبى البيانات لحالها</div></span></button>
       <div class="lab">نوع الدخول<span class="req">*</span></div>
-      <div class="seg" id="a_sec">${[['new', 'دخول للقسم'], ['ops', 'دخول لعملية'], ['wafd', 'وفد'], ['trach', 'Trach / مشترك']].map(([k, t]) => `<button type="button" data-s="${k}" class="${(d.section || 'new') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="seg" id="a_sec">${[['new', 'دخول للقسم'], ['ops', 'دخول لعملية'], ['wafd', 'وفد'], ['shared', 'حالة مشتركة'], ['trach', 'Tracheostomy']].map(([k, t]) => `<button type="button" data-s="${k}" class="${(d.section || 'new') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${field('اسم المريض الرباعي', 'a_name', { req: true, value: d.name })}
       <div id="a_prev"></div>
       <div class="two">${field('العمر', 'a_age', { req: true, value: d.age, mode: 'numeric' })}${field('الجنس', 'a_gender', { type: 'select', options: [['', '—'], ['Male', 'ذكر'], ['Female', 'أنثى']], value: d.gender })}</div>
@@ -1071,7 +1263,7 @@ function uploadFlow(file, p, done, kind) {
 function meetingOrder() {
   const gr = grouped(S.ward.patients);
   const out = [];
-  [['new', 'دخول جديد'], ['done', 'حالات منجزة'], ['dept', 'حالات القسم'], ['ops', 'عمليات مجدولة'], ['trach', 'Tracheostomy']].forEach(([k, t]) => (gr[k] || []).forEach(p => out.push({ p, g: k, gt: t })));
+  [['new', 'دخول جديد'], ['done', 'حالات منجزة'], ['dept', 'حالات القسم'], ['shared', 'حالات مشتركة'], ['ops', 'عمليات مجدولة'], ['trach', 'Tracheostomy']].forEach(([k, t]) => (gr[k] || []).forEach(p => out.push({ p, g: k, gt: t })));
   return out;
 }
 async function viewMeeting() {
@@ -1088,6 +1280,7 @@ function renderMeeting() {
   const op = (p.meta.ops || []).slice(-1)[0];
   const opLine = op ? `${op.date} Done: ${op.procedures.join(', ')} · Surgeon: ${op.surgeon}` : (p.opDone ? 'Operated ' + p.opDone + ': ' + lastLine(c[K.SURG]) : '');
   const imgs = p.images;
+  const isNewAdm = cur.g === 'new' || (day !== null && day <= 2);
   let lastG = '';
   const side = list.map((x, j) => { const head = x.g !== lastG ? `<div class="g">${x.gt}</div>` : ''; lastG = x.g; return head + `<button data-mi="${j}" class="${j === i ? 'on' : ''}"><span class="dot" style="background:${AV_COLORS[x.g]}"></span>${esc(x.p.cells[0])}</button>`; }).join('');
   const html = `<div class="meet" id="meet">
@@ -1104,13 +1297,14 @@ function renderMeeting() {
       ${planUpdates(c[K.PLAN]).slice(-2).map(x => `<div class="ltr mut" style="font-size:13px;margin-top:3px;padding-left:14px">${esc(x)}</div>`).join('')}
       <div class="cols">
         <div>
-          <div class="mut" style="font-size:11.5px;font-weight:700;margin-top:14px">HISTORY & EXAMINATION</div>
-          <div class="note ltr" style="margin-top:4px;color:#54196f;font-weight:600">${esc(c[K.HX] || '—')}</div>
-          ${notes.length ? `<div class="mut" style="font-size:11.5px;font-weight:700;margin-top:14px">DAILY PROGRESS</div>
+          ${meetHx(c[K.HX], isNewAdm)}
+          ${notes.length ? `<div class="mlab">DAILY PROGRESS</div>
             <div class="note ltr" style="margin-top:4px">${esc(notes[0])}</div>
             ${notes[1] ? `<div class="note ltr old" style="margin-top:8px">${esc(notes[1].slice(0, 300))}${notes[1].length > 300 ? '…' : ''}</div>` : ''}` : ''}
           ${al.length ? `<div class="pills" style="margin-top:12px">${al.map(a => `<span class="pill ${a.c}" style="font-size:12.5px">${esc(a.t)}</span>`).join('')}</div>` : ''}
-          <div class="ltr meetinfo" style="font-size:13px;margin-top:12px;line-height:1.7">${[['Surgeries', c[K.SURG]], ['Labs', c[K.LABS]], ['Imaging', c[K.IMAGING]], ['Culture / Abx', c[K.CULTURE]], ['Biopsy', c[K.BIOPSY]], ['Result', c[K.RESULT]], ['Meds', String(c[K.MEDS]).split('\n').map(s => s.replace(/^\s*-\s*/, '').trim()).filter(Boolean).join(' · ')], ['Other tx', c[K.OTHER]], ['Notes', c[K.NOTES]]]
+          <div class="mblks">${[['surg', 'SURGERIES', c[K.SURG]], ['labs', 'LABS', c[K.LABS]], ['img', 'IMAGING', c[K.IMAGING]], ['cul', 'CULTURE / ABX', c[K.CULTURE]], ['bx', 'BIOPSY', [c[K.BIOPSY], c[K.RESULT] ? 'Result: ' + c[K.RESULT] : ''].filter(x => String(x || '').trim()).join('\n')]]
+            .map(([k, t, v]) => meetBlock(k, t, v)).join('')}</div>
+          <div class="ltr meetinfo" style="font-size:13px;margin-top:10px;line-height:1.7">${[['Meds', String(c[K.MEDS]).split('\n').map(s => s.replace(/^\s*-\s*/, '').trim()).filter(Boolean).join(' · ')], ['Other tx', c[K.OTHER]], ['Notes', c[K.NOTES]]]
             .filter(x => String(x[1] || '').trim()).map(x => `<div style="margin-top:4px"><b>${x[0]}:</b> <span style="white-space:pre-line">${esc(String(x[1]).trim())}</span></div>`).join('')}</div>
         </div>
         <div>
@@ -1136,6 +1330,18 @@ function renderMeeting() {
   let sx = null; const mc = $('#mcard');
   mc.ontouchstart = e => { sx = e.touches[0].clientX; };
   mc.ontouchend = e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 70) go(dx > 0 ? i + 1 : i - 1); sx = null; };
+}
+function meetHx(hx, full) {
+  hx = String(hx || '').trim();
+  if (!hx) return `<div class="mlab">HISTORY & EXAMINATION</div><div class="mut ltr" style="margin-top:4px">—</div>`;
+  if (full || hx.length <= 260) return `<div class="mlab">HISTORY & EXAMINATION${full ? ' <span class="pill" style="font-size:10.5px;background:#dbeafe;color:#1e40af">دخول جديد</span>' : ''}</div><div class="note ltr mhx">${esc(hx)}</div>`;
+  return `<div class="mlab">HISTORY & EXAMINATION <span class="mut" style="font-weight:400">(مختصر)</span></div><details class="mhxd"><summary class="note ltr mhx">${esc(hx.slice(0, 240).replace(/\s+\S*$/, ''))}… <b class="more">عرض الكل</b></summary><div class="note ltr mhx">${esc(hx)}</div></details>`;
+}
+function meetBlock(k, title, v) {
+  const lines = String(v || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return `<div class="mblk ${k} empty"><div class="t">${title}</div><div class="v mut">—</div></div>`;
+  const show = lines.slice(-4), restN = lines.length - show.length;
+  return `<div class="mblk ${k}"><div class="t">${title}</div>${restN ? `<details><summary class="mut" style="font-size:12px">+ ${restN} أقدم</summary><div class="v">${esc(lines.slice(0, restN).join('\n'))}</div></details>` : ''}<div class="v">${esc(show.join('\n'))}</div></div>`;
 }
 function decisionSheet(p) {
   modal(`<h2>قرار الاجتماع</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[0])} · بينضاف لخطة المريض بتاريخ اليوم</div>
@@ -1328,6 +1534,7 @@ function biopsyAddSheet() {
 /* --------------------------------------------------------------- database */
 async function viewDb() {
   shell('db', '<div class="spin"></div>');
+  if (!S.db) { const c = store.getItem('ent_c_database'); if (c) { try { S.db = JSON.parse(c); refreshBg('database'); } catch (e) {} } }
   try { if (!S.db) S.db = await api('database'); } catch (e) { shell('db', `<div class="empty">${esc(e.message)}</div>`); return; }
   renderDb();
 }
