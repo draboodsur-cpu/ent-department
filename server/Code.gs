@@ -173,6 +173,7 @@ var API = {
   plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
   operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
   discharge: function (d, u) { return locked_(function () { return discharge_(d, u); }); },
+  cancelAdmission: function (d, u) { return locked_(function () { return cancelAdmission_(d, u); }); },
   moveSection: function (d, u) { return locked_(function () { return moveSection_(d, u); }); },
   biopsyResult: function (d, u) { return locked_(function () { return biopsyResult_(d, u); }); },
   biopsyAdd: function (d, u) { return locked_(function () { return biopsyAdd_(d, u); }); },
@@ -798,6 +799,52 @@ function discharge_(d, u) {
 }
 
 
+/* Cancel an admission that never happened (Dr. Abood 16/12/2026: "في حالات بتكون مجدولة بس اصلا ما بتدخل").
+   The row leaves INPATIENT without going to the archive (the patient was never admitted). A full copy goes to
+   APP_BACKUP and the cancellation is logged, so nothing is lost. Waitlist (surgery cases): 'date' = new appointment,
+   'nodate' = stays on the list with no date (a وفد case becomes PRIORITY next وفد), 'none' = waitlist untouched.
+   The وفد sync will not bring the case back for the same date. */
+function cancelAdmission_(d, u) {
+  var f = findRow_(d.id), m = metaGet_(d.id), c = f.cells;
+  req_(d.reason, 'سبب إلغاء الدخول');
+  if (opDoneOf_(c, m) || (m.ops || []).length) throw new Error('المريض إله عملية مسجلة، يعني دخل فعلاً. اعمله خروج مش إلغاء دخول.');
+  var surgical = f.section === 'ops' || f.section === 'wafd';
+  var planned = (m.opPlanned && m.opPlanned.date) || (f.sub ? dateInText_(f.sub) : '') || '';
+  var wl = d.waitlist || 'none', wlDone = '';
+  if (wl === 'date') {
+    req_(d.newDate, 'الموعد الجديد');
+    var nT = parseDate_(d.newDate); if (!nT) throw new Error('الموعد الجديد مش مفهوم');
+    if (nT < parseDate_(today_())) throw new Error('الموعد الجديد بالماضي');
+  }
+  // waitlist first: if it fails nothing has been removed yet
+  if (wl === 'date' || wl === 'nodate') {
+    var name = c[C.NAME - 1], nid = c[C.ID - 1], sh = wlSheet_(), found = null;
+    try { found = wlFind_(sh, null, name, nid); } catch (e) {}
+    if (found && String(found.r[10]).trim()) found = null;          // closed (done / refused / removed)
+    if (found) {
+      wlAction_({ row: found.row, name: name, nid: nid, action: wl === 'date' ? 'reschedule' : 'unschedule', newDate: d.newDate,
+        reason: 'admission cancelled: ' + d.reason, wafd: f.section === 'wafd' }, u);
+      wlDone = wl === 'date' ? 'new date ' + shortDate_(d.newDate) : 'kept with no date';
+    } else {
+      try { wlAdd_({ name: name, age: c[C.AGE - 1], nid: /^\d{9}$/.test(String(nid).replace(/\D/g, '')) ? nid : '', mobile: c[C.MOBILE - 1] || '-',
+        dx: c[C.DX - 1] || '-', surgery: (m.opPlanned && m.opPlanned.name) || String(c[C.PLAN - 1]).split('\n')[0].replace(/^MAIN PLAN:\s*/i, '') || '-',
+        surgeon: f.section === 'wafd' ? CFG.WAFD_SURGEON : '', wafd: f.section === 'wafd', date: wl === 'date' ? d.newDate : '',
+        notes: 'Admission cancelled ' + shortDate_(today_()) + ': ' + d.reason }, u);
+      wlDone = 'added to the waitlist'; } catch (e) { wlDone = 'NOT on the waitlist (' + String(e.message || e).slice(0, 80) + ')'; }
+    }
+  }
+  var v = f.sh.getRange(f.row, 1, 1, IN_COLS).getDisplayValues()[0];
+  backup_(d.id, v[C.NAME - 1], 'cancelled', v);
+  f.sh.deleteRow(f.row);
+  restorePlaceholder_(f.section);
+  try { cleanEmptySubHeaders_(); } catch (e) {}
+  m.cancelledAdmission = { date: today_(), reason: d.reason, by: u.name, at: now_(), section: f.section, planned: planned,
+    name: v[C.NAME - 1], nid: v[C.ID - 1], waitlist: wlDone };
+  metaSet_(d.id, m);
+  log_(u, 'cancel admission', v[C.NAME - 1], d.reason + (planned ? ' (op ' + shortDate_(planned) + ')' : '') + (wlDone ? ' / waitlist: ' + wlDone : ''));
+  return { waitlist: wlDone, surgical: surgical };
+}
+
 /* Make the archive row fit the DB tab's dropdown rules (e.g. GENDER MALE/FEMALE, WARD list).
    A value matching a list item in another case/wording is changed to the list item; a value that
    fits no item keeps its text and only that cell's dropdown rule is removed, so nothing is lost. */
@@ -1297,6 +1344,8 @@ function syncWafd_(u) {
       return;
     }
     if (xT < tT || xT > tom) return;
+    // admission cancelled in the app for this date? (patient did not come) then do not bring back
+    if (Object.keys(meta).some(function (k) { var ca = meta[k] && meta[k].cancelledAdmission; return ca && samePerson_(ca.name, ca.nid, x.name, x.nid) && (!ca.planned || sameDM_(ca.planned, x.date)); })) return;
     // discharged in the last days (already operated and gone)? then do not bring back
     if (previousAdmissions_(x.name, x.nid, -1).some(function (h) { var d = parseDate_(h.doa); return d && d >= xT - 7 * 864e5; })) return;
     var target = insertRowIn_(data.sh, data.rows, 'wafd', x.date), id = newId_();
@@ -1433,7 +1482,7 @@ function findRow_(id, soft) {
   var data = readInpatient_();
   var p = data.rows.filter(function (x) { return x.type === 'patient' && x.id === id; })[0];
   if (!p) { if (soft) return null; throw new Error('المريض مش موجود بالـ INPATIENT (يمكن انتقل أو انحذف). حدّث الصفحة.'); }
-  return { sh: data.sh, row: p.row, section: p.section, cells: p.cells, name: p.cells[0] };
+  return { sh: data.sh, row: p.row, section: p.section, sub: p.sub, cells: p.cells, name: p.cells[0] };
 }
 
 function findByName_(name) {

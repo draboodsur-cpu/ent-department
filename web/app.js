@@ -449,7 +449,8 @@ async function viewPatient(id, tab) {
       <button class="btn b-ghost" style="width:100%;margin-top:12px" id="editAll">✎ تعديل البيانات</button>
       <div class="two" style="margin-top:8px"><select class="inp" id="moveTo">${Object.entries(SECTION_NAMES).map(([k, v]) => `<option value="${k}" ${k === p.section ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <button class="btn b-soft" id="moveBtn">نقل للقسم</button></div>
-      <div id="moveOpW" class="hide" style="margin-top:8px">${field('تاريخ العملية', 'moveOp', { type: 'date', req: true, value: dmyToIso((p.meta && p.meta.opPlanned && p.meta.opPlanned.date) || '') })}</div></div>`;
+      <div id="moveOpW" class="hide" style="margin-top:8px">${field('تاريخ العملية', 'moveOp', { type: 'date', req: true, value: dmyToIso((p.meta && p.meta.opPlanned && p.meta.opPlanned.date) || '') })}</div>
+      ${!p.opDone && !((p.meta && p.meta.ops) || []).length ? `<button class="btn b-ghost" style="width:100%;margin-top:10px;color:#b91c1c" id="cancAdm">✕ إلغاء الدخول (المريض ما دخل)</button>` : ''}</div>`;
   }
   const html = `<div class="phead"><a class="back" href="#ward" style="color:#fff">‹ المرضى</a>
       <div class="row" style="margin-top:10px;align-items:flex-start"><div class="av" style="background:${AV_COLORS[g]};width:52px;height:52px;font-size:20px;border:2px solid rgba(255,255,255,.3)">${esc(initial(c[K.NAME]))}</div>
@@ -470,6 +471,7 @@ async function viewPatient(id, tab) {
   document.querySelectorAll('[data-editnote]').forEach(b => b.onclick = () => noteEditSheet(p, +b.dataset.editnote));
   if ($('#addInv')) $('#addInv').onclick = () => invSheet(p);
   if ($('#editAll')) $('#editAll').onclick = () => editSheet(p);
+  if ($('#cancAdm')) $('#cancAdm').onclick = () => cancelAdmSheet(p);
   if ($('#moveTo')) { const sync = () => $('#moveOpW').classList.toggle('hide', !['ops', 'wafd'].includes($('#moveTo').value) || $('#moveTo').value === p.section); $('#moveTo').onchange = sync; sync(); }
   if ($('#moveBtn')) $('#moveBtn').onclick = async e => {
     const to = $('#moveTo').value; if (to === p.section) { toast('المريض أصلاً بهاد القسم'); return; }
@@ -775,7 +777,9 @@ function dischargeSheet(p) {
   const needOp = p.needsOp;
   const askOp = !needOp && !p.opDone;   // any section: the team may have operated and not recorded it
   const bxAnswered = !!(p.meta && p.meta.biopsyAnswered);
+  const canCancel = !p.opDone && !((p.meta && p.meta.ops) || []).length;
   modal(`<h2>خروج: ${esc(p.cells[K.NAME])}</h2>
+    ${canCancel ? `<button type="button" class="btn b-ghost sm" id="d_cancadm" style="width:100%;margin-bottom:10px">المريض ما دخل أصلاً؟ ← إلغاء الدخول</button>` : ''}
     ${needOp ? `<div class="banner red"><b>⛔ ما بتقدر تعمل خروج قبل ما تسجل العملية</b><div style="font-size:12px;margin-top:2px">${p.section === 'ops' || p.section === 'wafd' ? 'المريض بحالات العمليات' : 'الخطة: ' + esc(mainPlan(p.cells[K.PLAN]))} وما في عملية مسجلة.</div></div>
       <div class="seg" style="margin-top:10px"><button class="on" data-om="done">العملية انعملت</button><button data-om="no">ما انعملت</button></div>
       <div id="dop">${opFields(p, 'd')}</div><div id="dno" class="hide">${field('ليش ما انعملت؟', 'd_reason', { req: true, ltr: true, ph: 'e.g. Refused surgery / postponed' })}</div>
@@ -803,6 +807,7 @@ function dischargeSheet(p) {
     <div class="foot"><button class="btn b-red" style="width:100%" id="d_save">تأكيد الخروج ونقله للأرشيف</button>
     <div class="mut" style="font-size:11px;text-align:center;margin-top:6px">ينتقل لـ ENT DATABASE بالأعمدة الصح وينحذف من INPATIENT</div></div>`, () => {
     let mode = 'done', outcome = '';
+    if ($('#d_cancadm')) $('#d_cancadm').onclick = () => { closeModal(); setTimeout(() => cancelAdmSheet(p), 50); };
     const getOp = needOp || askOp ? bindOpFields('d') : null;
     let hadOp = null;
     if (askOp) bindYn('d_hadop', y => { hadOp = y; $('#d_hadop_e').classList.add('hide'); $('#dop').classList.toggle('hide', !y); if ($('#d_bxblk')) $('#d_bxblk').classList.toggle('hide', y); });
@@ -848,6 +853,43 @@ function dischargeSheet(p) {
         toast('طلع المريض وانتقل للأرشيف (صف ' + r.dbRow + ')');
         if (r.previous && r.previous.length) setTimeout(() => toast('انتبه: إله ' + r.previous.length + ' دخول سابق بالأرشيف'), 2700);
         S.db = null; await loadWard(true); location.hash = '#ward';
+      });
+    };
+  });
+}
+/* Cancel an admission that never happened (scheduled case that did not come). Not a discharge: nothing goes to
+   the archive; the row is backed up and removed, and the waitlist keeps the case (new date or no date). */
+const CANCEL_REASONS = ['المريض ما إجا', 'المريض رافض / غيّر رأيه', 'تأجلت العملية', 'الجراح/الوفد ألغى', 'مش جاهز (تحاليل / مرض)', 'انسجل بالغلط', 'سبب آخر'];
+function cancelAdmSheet(p) {
+  const surg = ['ops', 'wafd'].includes(p.section);
+  const planned = (p.meta && p.meta.opPlanned && p.meta.opPlanned.date) || '';
+  modal(`<h2>إلغاء دخول: ${esc(p.cells[K.NAME])}</h2>
+    <div class="banner amb" style="font-size:12.5px">للحالات اللي انسجلت (مجدولة) بس ما دخلت فعلاً. ما بتروح على الأرشيف لأنه ما صار دخول، والبيانات بتنحفظ نسخة منها بسجل البرنامج.${planned ? '<br>موعد العملية كان: <b>' + esc(planned) + '</b>' : ''}</div>
+    <div class="lab">السبب<span class="req">*</span></div>
+    <div class="chk" id="c_rs">${CANCEL_REASONS.map(r => `<button type="button" class="chip ar" data-cr="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <div class="errt hide" id="c_rs_e">اختار السبب</div>
+    <div id="c_otw" class="hide">${field('اكتب السبب', 'c_other', { req: true })}</div>
+    ${field('تفاصيل (اختياري)', 'c_det', { ph: 'مثلاً: اتصلنا عليه ما رد / عنده رشح' })}
+    ${surg ? `<div class="lab">قائمة الانتظار<span class="req">*</span></div>
+      <div class="seg" id="c_wl"><button type="button" data-w="nodate" class="on">يضل بالقائمة بدون موعد</button><button type="button" data-w="date">موعد جديد</button></div>
+      <div class="mut" style="font-size:11.5px;margin-top:4px">${p.section === 'wafd' ? 'حالة وفد بدون موعد بتطلع أول القائمة (⚠ PRIORITY next وفد).' : 'بيضل اسمه بقائمة الانتظار.'}</div>
+      <div id="c_ndw" class="hide">${field('الموعد الجديد', 'c_nd', { type: 'date', req: true })}</div>` : ''}
+    <div class="foot"><button class="btn b-red" style="width:100%" id="c_save">تأكيد إلغاء الدخول</button></div>`, () => {
+    let reason = '', wl = surg ? 'nodate' : 'none';
+    document.querySelectorAll('[data-cr]').forEach(b => b.onclick = () => { reason = b.dataset.cr; document.querySelectorAll('[data-cr]').forEach(x => x.classList.toggle('on', x === b)); $('#c_otw').classList.toggle('hide', reason !== 'سبب آخر'); $('#c_rs_e').classList.add('hide'); });
+    document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { wl = b.dataset.w; document.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b)); $('#c_ndw').classList.toggle('hide', wl !== 'date'); });
+    $('#c_save').onclick = async e => {
+      let ok = true;
+      if (!reason) { $('#c_rs_e').classList.remove('hide'); ok = false; }
+      if (reason === 'سبب آخر' && !needAll([['c_other', 'اكتب السبب']])) ok = false;
+      if (wl === 'date') { if (!needAll([['c_nd', 'اختار الموعد']])) ok = false; else { const nd = pd(isoToDmy(val('c_nd'))); if (nd && nd < today()) { toast('الموعد الجديد بالماضي', true); ok = false; } } }
+      if (!ok) return;
+      const why = (reason === 'سبب آخر' ? val('c_other') : reason) + (val('c_det') ? ' - ' + val('c_det') : '');
+      await run(e.currentTarget, async () => {
+        const r = await api('cancelAdmission', { id: p.id, reason: why, waitlist: wl, newDate: wl === 'date' ? isoToDmy(val('c_nd')) : '' });
+        closeModal();
+        toast('انلغى الدخول' + (r.waitlist ? (/^NOT/.test(r.waitlist) ? '، بس ما قدرت أرجعه لقائمة الانتظار، ضيفه من صفحة العمليات' : wl === 'date' ? '، وانحط موعد جديد بقائمة الانتظار' : '، وضل بقائمة الانتظار') : ''));
+        S.wl = null; await loadWard(true); location.hash = '#ward';
       });
     };
   });

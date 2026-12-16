@@ -306,4 +306,26 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   });
   t('the empty row left in INPATIENT is removed', () => assert(!inS.data.slice(2, inS.getLastRow()).some(r => !(r || []).some(v => String(v || '').trim()))));
 }
+{
+  // Dr. Abood 16/12: cancel admission for scheduled cases that never came
+  const wl = g.__books[WID].sheets['Form Responses 1'].data;
+  const p = call('ward').patients.find(x => x.cells[0] === 'وليد سامي جبر');
+  t('cancel admission needs a reason', () => assert(/سبب/.test(fail('cancelAdmission', { id: p.id, waitlist: 'nodate' }))));
+  const r = call('cancelAdmission', { id: p.id, reason: 'المريض ما إجا', waitlist: 'nodate' });
+  t('cancelled case leaves INPATIENT, not archived', () => { assert(!names().includes('وليد سامي جبر')); assert(!call('database').rows.some(x => x.c[0] === 'وليد سامي جبر')); });
+  t('cancelled وفد case stays on the waitlist with no date, as PRIORITY', () => { const w = wl.find(x => x[1] === 'وليد سامي جبر'); assert.equal(w[10], ''); assert.equal(w[11], ''); assert.match(w[12], /^⚠ PRIORITY next وفد/); assert.equal(r.waitlist, 'kept with no date'); });
+  t('the sub-header of the now empty day is removed', () => assert(!names().includes('عمليات الاثنين 14/12')));
+  t('cancel is logged', () => assert(call('log').some(x => x.action === 'cancel admission' && x.patient === 'وليد سامي جبر')));
+  g.__setNow(new Date('2026-12-13T18:00:00Z'));   // 14/12 is now tomorrow and still on Dr. Zaqout's list
+  const r2 = call('syncWafd', {});
+  t('وفد sync does not bring a cancelled case back for the same date', () => { assert(!names().includes('وليد سامي جبر')); assert(!r2.admitted.some(x => /وليد/.test(x))); });
+  const q = call('ward').patients.find(x => x.opDone);
+  if (q) t('cancel admission refused once an operation is recorded', () => assert(/خروج/.test(fail('cancelAdmission', { id: q.id, reason: 'x', waitlist: 'none' }))));
+  const n0 = call('ward').patients.find(x => x.section === 'new' || x.section === 'dept');
+  if (n0 && !n0.opDone) {
+    const wlLen = wl.length;
+    call('cancelAdmission', { id: n0.id, reason: 'انسجل بالغلط', waitlist: 'none' });
+    t('cancel of a department case leaves the waitlist untouched', () => { assert(!call('ward').patients.some(x => x.id === n0.id)); assert.equal(wl.length, wlLen); });
+  }
+}
 console.log(`\n${n} tests passed`);
