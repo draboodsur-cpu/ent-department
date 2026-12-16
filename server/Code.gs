@@ -644,6 +644,10 @@ function noteEdit_(d, u) {
   // keep the note's date at the start even if it was deleted by mistake
   var dm = notes[i].match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
   if (dm && !/^\d{1,2}\/\d{1,2}\/\d{4}/.test(text)) text = dm[0] + '  ' + text;
+  // editing is for corrections only: changing a note's date turns one day's note into another day's and the old one is lost
+  var nm = text.match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
+  if (dm && nm && String(parseDate_(dm[0])) !== String(parseDate_(nm[0])) && !d.dateFix)
+    throw new Error('التعديل بيصلّح الملاحظة بس، ما بيغيّر تاريخها. إذا هاي ملاحظة يوم جديد استعمل "✎ ملاحظة اليوم" وبتنضاف لحالها. إذا التاريخ نفسه غلط، اختار "التاريخ غلط" بشاشة التعديل.');
   var before = notes[i];
   notes[i] = text;
   setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));

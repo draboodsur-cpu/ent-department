@@ -604,6 +604,9 @@ function noteEdit_(d, u) {
     throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
   var dm = notes[i].match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
   if (dm && !/^\d{1,2}\/\d{1,2}\/\d{4}/.test(text)) text = dm[0] + '  ' + text;
+  var nm = text.match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
+  if (dm && nm && String(parseDate_(dm[0])) !== String(parseDate_(nm[0])) && !d.dateFix)
+    throw new Error('التعديل بيصلّح الملاحظة بس، ما بيغيّر تاريخها. إذا هاي ملاحظة يوم جديد استعمل "✎ ملاحظة اليوم" وبتنضاف لحالها. إذا التاريخ نفسه غلط، اختار "التاريخ غلط" بشاشة التعديل.');
   var before = notes[i];
   notes[i] = text;
   setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));

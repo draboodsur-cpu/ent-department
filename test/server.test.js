@@ -244,6 +244,7 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   const now = k0().split(/\n\s*\n/)[0];
   call('noteEdit', { id: pid, index: 0, old: now, text: 'Date removed by mistake.' });
   t('note edit keeps the date', () => assert(k0().startsWith('12/12/2026  Date removed by mistake.')));
+  t('note edit refuses turning a note into another day', () => { const n = k0().split(/\n\s*\n/)[0]; assert.match(g.call('noteEdit', { id: pid, index: 0, old: n, text: n.replace('12/12/2026', '13/12/2026') }, T).error, /ما بيغيّر تاريخها/); });
   call('note', { id: pid, date: '10/12/2026', text: 'Late note for an older day.' });
   t('a late note goes in its date place, not on top', () => { const ns = k0().split(/\n\s*\n/); assert(ns[0].startsWith('12/12/2026')); assert(ns.some(n => n.startsWith('10/12/2026  Late note'))); });
 }

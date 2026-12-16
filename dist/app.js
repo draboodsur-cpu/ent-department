@@ -1118,13 +1118,17 @@ function noteSheet(p, forDate) {
 
 function noteEditSheet(p, i) {
   const old = notesOf(p.cells[K.PROGRESS])[i]; if (!old) return;
-  modal(`<h2>تعديل الملاحظة</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · التعديل بينحفظ بنفس مكانها بالشيت، والنسخة القديمة بتنحفظ بسجل البرنامج</div>
+  modal(`<h2>تصحيح الملاحظة</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · للتصحيح بس (غلطة إملائية، رقم غلط). النسخة القديمة بتنحفظ بسجل البرنامج.</div>
+    <div class="banner amb" style="margin-top:8px">ملاحظة يوم جديد؟ لا تعدّل هون، لأنه الملاحظة القديمة بتروح. سكّر واضغط "✎ ملاحظة اليوم".</div>
     ${field('الملاحظة', 'ne_text', { type: 'textarea', ltr: true, value: old, req: true, rows: 8 })}
-    <div class="foot"><button class="btn b-pri" style="width:100%" id="ne_save">حفظ التعديل</button></div>`, () => {
+    <label class="row" style="margin-top:8px;font-size:13px"><input type="checkbox" id="ne_datefix"> التاريخ نفسه انكتب غلط وبدي أصلّحه</label>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="ne_save">حفظ التصحيح</button>
+    <button class="btn b-ghost" style="width:100%;margin-top:8px" id="ne_new">لا، هاي ملاحظة يوم جديد</button></div>`, () => {
+    $('#ne_new').onclick = () => { closeModal(); noteSheet(p); };
     $('#ne_save').onclick = async e => {
       if (!needAll([['ne_text', 'الملاحظة ما بتصير فاضية']])) return;
       if (val('ne_text') === old.trim()) { closeModal(); return; }
-      await run(e.currentTarget, () => api('noteEdit', { id: p.id, index: i, old, text: val('ne_text') }));
+      await run(e.currentTarget, () => api('noteEdit', { id: p.id, index: i, old, text: val('ne_text'), dateFix: $('#ne_datefix').checked }));
       afterSave('انعدلت الملاحظة', p.id);
     };
   });
