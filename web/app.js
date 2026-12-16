@@ -83,7 +83,7 @@ const S = {
   filter: 'all', dbq: { q: '', sort: 'date-desc', outcome: '', cat: '', year: '', bx: '', page: 0, sel: {} , list: '' },
   bxTab: 'pending', bxq: '', opsTab: 'today', imgCache: {}, meetIdx: 0, modal: false
 };
-window.__ENT = { S };   // read-only handle for the automated UI tests
+window.__ENT = { S, api: (a, d) => api(a, d) };   // handle for the automated UI tests
 
 /* -------------------------------------------------------------- helpers */
 const $ = s => document.querySelector(s);
@@ -1854,6 +1854,26 @@ function renderDb() {
   if ($('#db_inc')) $('#db_inc').onclick = () => { Q.inc = !Q.inc; Q.page = 0; renderDb(); };
 }
 function confirmInline(btn) { if (btn.dataset.sure) return true; btn.dataset.sure = 1; btn.textContent = 'متأكد؟ اضغط كمان مرة'; return false; }
+/* Undo a discharge done by mistake (patient still ours): back to INPATIENT with all notes, meds, ops and images. */
+function undoable(c) { const d = pd(c[DB.DISDATE]); return !!String(c[0]).trim() && (!d || (Date.now() - d) / 864e5 <= 30); }
+function undoDischargeSheet(r) {
+  const c = r.c, secs = [['dept', 'حالات القسم'], ['shared', 'حالات مشتركة'], ['ops', 'حالات العمليات'], ['new', 'دخول جديد'], ['trach', 'Tracheostomy']];
+  let sec = 'dept';
+  modal(`<h2>↩ إلغاء الخروج</h2><div class="mut" style="font-size:13px"><b>${esc(c[0])}</b> بيرجع للقسم بكل ملاحظاته وأدويته وعملياته وصوره، وبينشال من الأرشيف. استخدمه بس إذا الخروج انعمل بالغلط والمريض لسا عنا.</div>
+    <div class="banner" style="margin-top:8px;font-size:12.5px">الخروج المسجل: ${esc(c[DB.OUTCOME] || c[DB.DISTO] || '-')} · ${esc(c[DB.DISDATE] || '-')}</div>
+    <div class="lab">يرجع على<span class="req">*</span></div><div class="chk" id="ud_sec">${secs.map(([k, t]) => `<button type="button" class="chip ar ${k === sec ? 'on' : ''}" data-us="${k}">${t}</button>`).join('')}</div>
+    ${field('السبب', 'ud_r', { req: true, ph: 'مثلاً: انعمله تحويل بالغلط، المريض لسا عنا والوجه والفكين بتابعوه' })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="ud_s">رجّعه للقسم</button></div>`, () => {
+    document.querySelectorAll('[data-us]').forEach(b => b.onclick = () => { sec = b.dataset.us; document.querySelectorAll('[data-us]').forEach(x => x.classList.toggle('on', x === b)); });
+    $('#ud_s').onclick = async e => {
+      if (!needAll([['ud_r', 'اكتب السبب']])) return;
+      await run(e.currentTarget, async () => {
+        const res = await api('undoDischarge', { id: /^p[0-9a-z]{9,}$/.test(c[DB.APPID]) ? c[DB.APPID] : '', row: r.row, name: c[0], section: sec, reason: val('ud_r') });
+        closeModal(); toast('رجع المريض للقسم'); S.db = null; await loadWard(true); location.hash = '#p/' + res.id;
+      });
+    };
+  });
+}
 function dbSheet(r) {
   const c = r.c;
   modal(`<h2>${esc(c[0])}</h2><div class="dx" style="text-align:left">${esc(c[DB.DX])}</div>
@@ -1867,8 +1887,10 @@ function dbSheet(r) {
     <datalist id="cats">${categories().map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="outs">${OUTCOMES.map(o => `<option value="${o.v}">`).join('')}</datalist>
     <button class="btn sm b-pri" style="margin-top:8px" id="dbsave">حفظ التصنيف</button>
     <div class="thumbs" style="margin-top:12px">${r.images.map(thumbHtml).join('')}<label class="thumb add">＋<input type="file" accept="image/*,video/*" id="dbimg" hidden></label></div>
-    <div class="card blk"><table class="fieldtbl">${DB_LABELS.map((l, i) => c[i] && i !== DB.APPID ? `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>` : '').join('')}</table></div>`, () => {
+    <div class="card blk"><table class="fieldtbl">${DB_LABELS.map((l, i) => c[i] && i !== DB.APPID ? `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>` : '').join('')}</table></div>
+    ${undoable(c) ? `<button class="btn b-soft" style="width:100%;margin-top:10px" id="db_undo">↩ إلغاء الخروج (رجّعه للقسم)</button>` : ''}`, () => {
     bindThumbs($('#ov'));
+    if ($('#db_undo')) $('#db_undo').onclick = () => undoDischargeSheet(r);
     let xo = OUTCOMES.find(o => String(c[DB.OUTCOME]).startsWith(o.v)); xo = xo ? xo.v : '';
     document.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => { xo = b.dataset.xo; document.querySelectorAll('[data-xo]').forEach(x => x.classList.toggle('on', x === b)); $('#dbx_out_e').classList.add('hide'); });
     if ($('#dbx_save')) $('#dbx_save').onclick = async e => {

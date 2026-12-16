@@ -407,6 +407,22 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     assert(db); assert(/Parapharyngeal abscess/.test(db.c[13])); assert(/O\/E: Lt lateral/.test(db.c[9] + db.c[10])); assert(/CT neck/.test(db.c[12])); assert(/Meronem/.test(db.c[18] + db.c[19] + JSON.stringify(db.c)));
     assert.equal(db.c[26], 'Improved'); assert.equal(db.c[23], '12/12/2026'); assert(!IN().some(x => x[0] === 'مريض سيناريو كامل'));
   });
+  // discharge done by mistake (Dr. Ali 16/12: transferred, but still ours) -> undo
+  t('scenario: undo discharge needs a reason', () => assert.match(g.call('undoDischarge', { id: r.id, section: 'dept' }, T).error, /سبب إلغاء الخروج/));
+  const ud = call('undoDischarge', { id: r.id, section: 'dept', reason: 'transferred by mistake' });
+  t('scenario: undo discharge brings the patient back with notes, meds, imaging and the same id', () => {
+    const x = row(); assert(x); assert.equal(ud.id, r.id); assert.equal(x[25], r.id);
+    assert(/Meronem 1 g IV q8h \(from 12\/12\)/.test(x[12])); assert(!/Medications:/.test(x[20])); assert.equal(x[20], 'IV fluids');
+    assert(/CT neck: 2 cm/.test(x[16])); assert(/Culture: sensitive/.test(x[10])); assert(!x[21] && !x[22]);
+    assert(call('ward').patients.find(p => p.id === r.id).section === 'dept');
+  });
+  t('scenario: archive row is cleared (not deleted) and stays empty after the integrity check', () => {
+    assert(!call('database').rows.some(x => x.c[0] === 'مريض سيناريو كامل'));
+    g.archiveIntegrity_(); assert(!call('database').rows.some(x => x.c[0] === 'مريض سيناريو كامل'));
+  });
+  t('scenario: undo twice is refused', () => assert(!g.call('undoDischarge', { id: r.id, section: 'dept', reason: 'x' }, T).ok));
+  call('discharge', { id: r.id, date: '13/12/2026', outcome: 'Improved', biopsy: false, hadOp: false, disTo: 'Home' });
+  t('scenario: re-discharge after undo archives again', () => assert(call('database').rows.some(x => x.c[0] === 'مريض سيناريو كامل' && x.c[23] === '13/12/2026')));
   call('biopsyAdd', { name: 'مريض عيادة', age: '55', nid: '403333444', mobile: '0599888999', dx: 'Neck mass', proc: 'FNA in clinic', specimen: 'Lt neck node FNA', sent: '12/12/2026', source: 'العيادة', by: 'Dr. Test' });
   t('scenario: clinic biopsy (never admitted) goes on Pending Biopsy', () => { const b = call('biopsies').find(x => x.name === 'مريض عيادة'); assert(b && /pending/i.test(b.status) && /From: العيادة/.test(b.notes)); });
   t('scenario: clinic biopsy refuses a future date', () => assert.match(g.call('biopsyAdd', { name: 'x', specimen: 'y', sent: '30/12/2026' }, T).error, /المستقبل/));

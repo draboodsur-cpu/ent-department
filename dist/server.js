@@ -175,6 +175,7 @@ var API = {
   operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
   discharge: function (d, u) { return locked_(function () { return discharge_(d, u); }); },
   cancelAdmission: function (d, u) { return locked_(function () { return cancelAdmission_(d, u); }); },
+  undoDischarge: function (d, u) { return locked_(function () { return undoDischarge_(d, u); }); },
   moveSection: function (d, u) { return locked_(function () { return moveSection_(d, u); }); },
   biopsyResult: function (d, u) { return locked_(function () { return biopsyResult_(d, u); }); },
   biopsyAdd: function (d, u) { return locked_(function () { return biopsyAdd_(d, u); }); },
@@ -903,7 +904,7 @@ function discharge_(d, u) {
   var section = f.section;
   f.sh.deleteRow(f.row);
   restorePlaceholder_(section);
-  m.discharged = { date: d.date, outcome: d.outcome, by: u.name, at: now_(), dbRow: target };
+  m.discharged = { date: d.date, outcome: d.outcome, by: u.name, at: now_(), dbRow: target, section: section };
   metaSet_(d.id, m);
   log_(u, 'discharge', v[C.NAME - 1], d.outcome + ' / ' + longDate_(d.date) + ' -> DB row ' + target);
   return { dbRow: target, previous: previousAdmissions_(v[C.NAME - 1], v[C.ID - 1], target) };
@@ -948,6 +949,72 @@ function cancelAdmission_(d, u) {
   metaSet_(d.id, m);
   log_(u, 'cancel admission', v[C.NAME - 1], d.reason + (planned ? ' (op ' + shortDate_(planned) + ')' : '') + (wlDone ? ' / waitlist: ' + wlDone : ''));
   return { waitlist: wlDone, surgical: surgical };
+}
+
+var UNDO_DISCHARGE_DAYS_ = 30;
+function undoDischarge_(d, u) {
+  req_(d.reason, 'سبب إلغاء الخروج');
+  var section = d.section || 'dept';
+  if (!SECTIONS.some(function (x) { return x.key === section; })) throw new Error('القسم مش مفهوم');
+  var db = sheet_(CFG.DB), last = lastDataRow_(db), r = 0;
+  if (d.id) {
+    var ids = db.getRange(1, D.APPID, Math.max(last, 1), 1).getDisplayValues().map(function (x) { return String(x[0]).trim(); });
+    r = ids.lastIndexOf(String(d.id)) + 1;
+  }
+  if (!r && d.row && d.row >= 2 && d.row <= last && norm_(db.getRange(d.row, D.NAME).getDisplayValue()) === norm_(d.name)) r = Number(d.row);
+  if (!r) throw new Error('ما لقيت المريض بالأرشيف. حدّث الصفحة.');
+  var v = db.getRange(r, 1, 1, DB_COLS).getDisplayValues()[0];
+  var name = v[D.NAME - 1];
+  var dd = parseDate_(v[D.DISDATE - 1]);
+  if (dd && (parseDate_(today_()) - dd) / 864e5 > UNDO_DISCHARGE_DAYS_)
+    throw new Error('الخروج أقدم من ' + UNDO_DISCHARGE_DAYS_ + ' يوم. إذا رجع المريض اعمله دخول جديد.');
+  var id = String(v[D.APPID - 1]).trim();
+  if (!/^p[0-9a-z]{9,}$/.test(id)) id = newId_();
+  if (findRow_(id, true)) throw new Error('المريض موجود بالقسم أصلاً.');
+  var dup = readInpatient_().rows.filter(function (x) {
+    return x.type === 'patient' && (norm_(x.cells[0]) === norm_(name) || (v[D.ID - 1] && String(x.cells[C.ID - 1]).replace(/\D/g, '') === String(v[D.ID - 1]).replace(/\D/g, '')));
+  })[0];
+  if (dup) throw new Error('في مريض بنفس الاسم أو رقم الهوية بالقسم: ' + dup.cells[0]);
+
+  var other = String(v[D.OTHER - 1] || ''), meds = '', k = other.lastIndexOf('Medications:\n');
+  if (k >= 0) { meds = other.slice(k + 13).trim(); other = other.slice(0, k).trim(); }
+  var prog = String(v[D.PROGRESS - 1] || ''), dropTop = /^\d{1,2}\/\d{1,2}\/\d{4}\s+Discharged \(/.test(prog);
+  if (dropTop) prog = prog.indexOf('\n\n') >= 0 ? prog.slice(prog.indexOf('\n\n') + 2).replace(/^\n+/, '') : '';
+  var row = new Array(IN_COLS).fill('');
+  row[C.NAME - 1] = name; row[C.MOBILE - 1] = v[D.MOBILE - 1]; row[C.DOB - 1] = v[D.DOB - 1]; row[C.AGE - 1] = v[D.AGE - 1];
+  row[C.GENDER - 1] = v[D.GENDER - 1]; row[C.WARD - 1] = v[D.WARD - 1]; row[C.DOA - 1] = v[D.DOA - 1]; row[C.ID - 1] = v[D.ID - 1];
+  row[C.DX - 1] = v[D.DX - 1];
+  row[C.HX - 1] = [v[D.HX - 1], v[D.EXAM - 1] ? 'O/E: ' + v[D.EXAM - 1] : ''].filter(String).join('\n');
+  row[C.PROGRESS - 1] = prog; row[C.PLAN - 1] = v[D.PLAN - 1]; row[C.MEDS - 1] = meds; row[C.ADMBY - 1] = v[D.ADMBY - 1];
+  row[C.SURG - 1] = v[D.SURG - 1]; row[C.LABS - 1] = v[D.LABS - 1]; row[C.IMAGING - 1] = v[D.IMAGING - 1];
+  row[C.BIOPSY - 1] = v[D.BIOPSY - 1]; row[C.RESULT - 1] = v[D.RESULT - 1]; row[C.CULTURE - 1] = v[D.CULTURE - 1];
+  row[C.OTHER - 1] = other; row[C.NOTES - 1] = v[D.NOTES - 1]; row[C.APPID - 1] = id;
+
+  var data = readInpatient_(), sh = data.sh;
+  var target = insertRowIn_(sh, data.rows, section);
+  fitValidation_(sh, target, row);
+  sh.getRange(target, 1, 1, IN_COLS).setNumberFormat('@').setValues([row]);
+  styleRow_(sh, target);
+  if (prog) {
+    var cut = prog.indexOf('\n\n');
+    try { setProgressRich_(sh.getRange(target, C.PROGRESS), cut >= 0 ? prog.slice(0, cut) : prog, cut >= 0 ? prog.slice(cut + 2) : ''); } catch (e) {}
+  }
+  try { sh.getRange(target, C.PLAN).setRichTextValue(db.getRange(r, D.PLAN).getRichTextValue()); } catch (e) {}
+  SpreadsheetApp.flush();
+  var back = sh.getRange(target, C.NAME).getDisplayValue();
+  if (String(back).trim() !== String(name).trim()) throw new Error('ما قدرت أرجّع المريض للقسم. ما تغيّر إشي بالأرشيف، جرب كمان مرة.');
+
+  backupSheet_().appendRow([now_(), id, name, 'undone from DB row ' + r, JSON.stringify(v)]);
+  backup_(id, name, 'readmitted', {});   // newest backup = nothing to restore, so the integrity check leaves the row empty
+  db.getRange(r, 1, 1, DB_COLS).clearContent();
+
+  var m = metaGet_(id);
+  (m.undischarged = m.undischarged || []).push({ date: today_(), at: now_(), by: u.name, reason: d.reason, dbRow: r,
+    was: m.discharged || { date: v[D.DISDATE - 1], outcome: v[D.OUTCOME - 1] } });
+  delete m.discharged;
+  metaSet_(id, m);
+  log_(u, 'discharge undone', name, d.reason + ' / was ' + (v[D.OUTCOME - 1] || v[D.DISTO - 1]) + ' ' + v[D.DISDATE - 1] + ' (DB row ' + r + ' cleared) -> ' + section);
+  return { id: id, section: section, row: target };
 }
 
 var WARD_ALIASES_ = [
