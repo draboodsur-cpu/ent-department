@@ -188,6 +188,7 @@ var API = {
   edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
   note: function (d, u) { return locked_(function () { return note_(d, u); }); },
   noteEdit: function (d, u) { return locked_(function () { return noteEdit_(d, u); }); },
+  noteDelete: function (d, u) { return locked_(function () { return noteDelete_(d, u); }); },
   meds: function (d, u) { return locked_(function () { return meds_(d, u); }); },
   moveText: function (d, u) { return locked_(function () { return moveText_(d, u); }); },
   plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
@@ -591,7 +592,7 @@ function note_(d, u) {
   if (medsMsg) text += (/[.!]$/.test(text) ? ' ' : '. ') + medsMsg;
   if (d.by) text += ' (' + d.by + ')';
   // a late note (date older than the newest one) goes in its date place, so the newest date stays on top
-  var nd = parseDate_(date), notes = old.split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var nd = parseDate_(date), notes = splitNotes_(old);
   var dOf = function (n) { var mm = n.match(/^(\d{1,2}\/\d{1,2}\/\d{4})/); return mm ? parseDate_(mm[1]) : null; };
   var top = notes.length ? dOf(notes[0]) : null;
   if (nd && top && top > nd) {
@@ -644,13 +645,38 @@ function meds_(d, u) {
   return true;
 }
 
+/** DAILY PROGRESS (K) -> notes, newest first. A note is a dated block: a blank line inside one note (the resident
+    pressed Enter twice) does not start a new note; only a blank line followed by a date does (Dr. Abood 16/12). */
+function splitNotes_(k) {
+  var out = [];
+  String(k || '').split(/\n\s*\n/).forEach(function (x) {
+    x = x.trim(); if (!x) return;
+    if (out.length && !/^\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/.test(x)) out[out.length - 1] += '\n\n' + x; else out.push(x);
+  });
+  return out;
+}
+
+/** Deletes one note from DAILY PROGRESS (K). The deleted text is kept in APP_LOG. */
+function noteDelete_(d, u) {
+  var f = findRow_(d.id);
+  var cell = f.sh.getRange(f.row, C.PROGRESS);
+  var notes = splitNotes_(cell.getDisplayValue());
+  var i = Number(d.index);
+  if (!(i >= 0 && i < notes.length) || notes[i].replace(/\s+/g, ' ') !== String(d.old || '').trim().replace(/\s+/g, ' '))
+    throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
+  var gone = notes.splice(i, 1)[0];
+  if (notes.length) setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n')); else cell.setValue('');
+  log_(u, 'note deleted', f.name, gone.slice(0, 1500));
+  return true;
+}
+
 /** Corrects one note in DAILY PROGRESS (K) in place. The previous wording is kept in APP_LOG. */
 function noteEdit_(d, u) {
   var text = String(d.text || '').trim();
   if (!text) throw new Error('الملاحظة ما بتصير فاضية');
   var f = findRow_(d.id);
   var cell = f.sh.getRange(f.row, C.PROGRESS);
-  var notes = cell.getDisplayValue().split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var notes = splitNotes_(cell.getDisplayValue());
   var i = Number(d.index);
   if (!(i >= 0 && i < notes.length) || notes[i].replace(/\s+/g, ' ') !== String(d.old || '').trim().replace(/\s+/g, ' '))
     throw new Error('الملاحظة تغيّرت بالشيت وانتا فاتح الصفحة. حدّث الصفحة وجرب كمان مرة.');
@@ -679,7 +705,7 @@ function moveText_(d, u) {
   });
   var f = findRow_(d.id);
   var cell = f.sh.getRange(f.row, C.PROGRESS);
-  var notes = cell.getDisplayValue().split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var notes = splitNotes_(cell.getDisplayValue());
   var i = Number(d.index);
   var norm = function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); };
   if (!(i >= 0 && i < notes.length) || norm(notes[i]) !== norm(d.old))

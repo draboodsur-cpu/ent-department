@@ -102,7 +102,8 @@ function lastDateIn(text) { let best = null; String(text || '').replace(/(\d{1,2
 function firstDateIn(text) { const m = String(text || '').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/); return m ? new Date(+(m[3] || today().getFullYear()), +m[2] - 1, +m[1]) : null; }
 function mainPlan(p) { const l = String(p || '').split('\n'); const m = l.find(x => /^MAIN PLAN:/i.test(x)); return m ? m.replace(/^MAIN PLAN:\s*/i, '') : (l[0] || ''); }
 function planUpdates(p) { return String(p || '').split('\n').filter(x => x && !/^MAIN PLAN:/i.test(x)); }
-function notesOf(k) { return String(k || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); }
+// a blank line inside a note does not start a new note; only a blank line followed by a date does (same as the server)
+function notesOf(k) { const out = []; String(k || '').split(/\n\s*\n/).forEach(x => { x = x.trim(); if (!x) return; if (out.length && !/^\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/.test(x)) out[out.length - 1] += '\n\n' + x; else out.push(x); }); return out; }
 function toast(msg, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t); if (err) t.onclick = () => t.remove(); setTimeout(() => t.remove(), err ? 9000 : 2600); }
 
 const GAS = !!(window.google && google.script && google.script.run);
@@ -833,8 +834,16 @@ function noteEditSheet(p, i) {
     ${field('الملاحظة', 'ne_text', { type: 'textarea', ltr: true, value: old, req: true, rows: 8 })}
     <label class="row" style="margin-top:8px;font-size:13px"><input type="checkbox" id="ne_datefix"> التاريخ نفسه انكتب غلط وبدي أصلّحه</label>
     <div class="foot"><button class="btn b-pri" style="width:100%" id="ne_save">حفظ التصحيح</button>
-    <button class="btn b-ghost" style="width:100%;margin-top:8px" id="ne_new">لا، هاي ملاحظة يوم جديد</button></div>`, () => {
+    <button class="btn b-ghost" style="width:100%;margin-top:8px" id="ne_new">لا، هاي ملاحظة يوم جديد</button>
+    <button class="btn b-ghost" style="width:100%;margin-top:8px;color:#c0392b" id="ne_del">🗑 حذف هاي الملاحظة</button>
+    <div class="banner red hide" id="ne_delbox" style="margin-top:8px"><b>متأكد بدك تحذفها؟</b><div style="font-size:12.5px">بتنشال من الملف والشيت، ونصها بيضل محفوظ بسجل البرنامج.</div>
+      <button class="btn b-red" style="width:100%;margin-top:8px" id="ne_delok">نعم، احذفها</button></div></div>`, () => {
     $('#ne_new').onclick = () => { closeModal(); noteSheet(p); };
+    $('#ne_del').onclick = () => { $('#ne_delbox').classList.remove('hide'); $('#ne_delbox').scrollIntoView({ block: 'center' }); };
+    $('#ne_delok').onclick = async e => {
+      await run(e.currentTarget, () => api('noteDelete', { id: p.id, index: i, old }));
+      afterSave('انحذفت الملاحظة', p.id);
+    };
     $('#ne_save').onclick = async e => {
       if (!needAll([['ne_text', 'الملاحظة ما بتصير فاضية']])) return;
       if (val('ne_text') === old.trim()) { closeModal(); return; }

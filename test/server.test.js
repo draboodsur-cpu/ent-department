@@ -428,4 +428,18 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('scenario: clinic biopsy refuses a future date', () => assert.match(g.call('biopsyAdd', { name: 'x', specimen: 'y', sent: '30/12/2026' }, T).error, /المستقبل/));
 }
 
+// notes with a blank line inside stay one note; delete removes one note (Dr. Abood 16/12)
+{
+  const r = call('admit', { name: 'مريض ملاحظات', age: '30', gender: 'Male', nid: '404444555', mobile: '0599111000', ward: 'جراحة رجال', doa: '9/12/2026', admittedBy: 'Dr. Test',
+    dx: 'Peritonsillar abscess [ICD-10 J36]', hx: 'sore throat', exam: 'bulge', meds: 'Rocephin 1 g IV', plan: 'IV abx' });
+  call('note', { id: r.id, date: '10/12/2026', text: 'Improving.' });
+  call('note', { id: r.id, date: '11/12/2026', text: 'Much better.\n\nO/E: afebrile.\n\n(Dr. A)' });
+  const K = () => IN().find(x => x[0] === 'مريض ملاحظات')[10];
+  t('a note with blank lines inside stays one note', () => { const ns = g.splitNotes_(K()); assert.equal(ns.length, 2); assert(/O\/E: afebrile\.\n\n\(Dr\. A\)/.test(ns[0])); });
+  const ns = g.splitNotes_(K());
+  t('delete refuses a stale note', () => assert(!g.call('noteDelete', { id: r.id, index: 1, old: 'other text' }, T).ok));
+  call('noteDelete', { id: r.id, index: 1, old: ns[1] });
+  t('delete removes only that note and logs it', () => { assert(!/Improving/.test(K())); assert(/Much better/.test(K())); assert(JSON.stringify(g.__books[SID].sheets['APP_LOG'].data).includes('note deleted')); });
+}
+
 console.log(`\n${n} tests passed`);
