@@ -220,7 +220,7 @@ function alertsOf(p) {
     if (mc && doa && daysBetween(doa, t) >= 5 && daysBetween(mc, t) >= 5) out.push({ c: 'p-amb', t: 'راجع الأدوية (آخر تغيير ' + mc.getDate() + '/' + (mc.getMonth() + 1) + ')', k: 'meds' });
   }
   // no daily note
-  if (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') {
+  if (g === 'dept' || g === 'shared' || g === 'done') {
     const nd = lastNoteDate(p); const doa = pd(c[K.DOA]);
     if (nd && daysBetween(nd, t) >= 2) out.push({ c: 'p-red', t: 'ما في ملاحظة من ' + daysBetween(nd, t) + ' أيام', k: 'note' });
     else if (!nd && doa && daysBetween(doa, t) >= 1) out.push({ c: 'p-red', t: 'ما في ولا ملاحظة يومية', k: 'note' });
@@ -282,15 +282,16 @@ function dutiesOf(p) {
     });
   }
   // every day after admission needs its own note: list the missing days (last 10 days)
+  // tracheostomy cases are followed in ICU by their own team: no daily-note duties for them (his rule 16/12)
   const doa = pd(c[K.DOA]);
-  if (doa) {
+  if (doa && g !== 'trach') {
     const have = new Set(notesOf(c[K.PROGRESS]).map(n => { const m = n.match(/^\d{1,2}\/\d{1,2}\/\d{4}/); const d = m ? pd(m[0]) : null; return d ? fmt(d) : ''; }));
     const miss = [];
     for (let k = 10; k >= 1; k--) { const d = new Date(t.getTime() - k * 86400000); if (d > doa && !have.has(fmt(d))) miss.push(d); }
     const dm = d => d.getDate() + '/' + (d.getMonth() + 1);
     if (miss.length) out.push({ t: 'ناقصة ملاحظة ' + (miss.length === 1 ? 'يوم ' : 'الأيام: ') + miss.map(dm).join('، '), red: true, a: miss.slice(-4).map(d => ['note@' + fmt(d), '✎ ' + dm(d)]) });
   }
-  if (!out.some(x => x.a.some(a => a[0] === 'note' || a[0] === 'dis')) && !noteToday && (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') && now.getHours() >= 11) {
+  if (!out.some(x => x.a.some(a => a[0] === 'note' || a[0] === 'dis')) && !noteToday && (g === 'dept' || g === 'shared' || g === 'done') && now.getHours() >= 11) {
     if (doa && daysBetween(doa, t) >= 1) out.push({ t: 'ما انكتبت ملاحظة اليوم', a: [['note', '✎ اكتب']] });
   }
   return out;
