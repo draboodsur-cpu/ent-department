@@ -266,7 +266,7 @@ function dutiesOf(p) {
     if (sd && sd <= t) out.push({ t: daysBetween(sd, t) === 0 ? 'اليوم يوم العملية: شو صار؟' : 'العملية كانت ' + sd.getDate() + '/' + (sd.getMonth() + 1) + ' وما انسجلت', red: daysBetween(sd, t) > 0 || now.getHours() >= 14,
       a: [['op', '✓ انعملت'], ['post', '⏸ تأجلت'], ['cancel', '✕ ما دخل']] });
   }
-  if (p.opDone && (p.section === 'ops' || p.section === 'wafd')) {
+  if (p.opDone && p.section !== 'trach') {
     const od = pd(p.opDone), n = od ? daysBetween(od, t) : 0;
     if (n >= 1 && !noteToday) out.push({ t: 'اليوم ' + n + ' بعد العملية: طلع ولا لسا؟', red: n >= 2, a: [['dis', '🏠 طلع (خروج)'], ['note', '✎ لسا، اكتب ملاحظة']] });
   }
@@ -650,9 +650,23 @@ function ynVal(id) { const w = document.getElementById(id); return !w || !w.data
 async function afterSave(msg, id) { closeModal(); toast(msg); await loadWard(true); if (id && P(id)) viewPatient(id, (location.hash.split('/')[2])); else route(); }
 
 /* ------------------------------------------------------------ note sheet */
+// After an operation the daily note is a post-op note ("1st day post FESS"), not "Nth day of admission".
+function notePrefill(p, dateStr) {
+  const c = p.cells, dx = String(c[K.DX] || '').replace(/\s*\[ICD[^\]]*\]/, '').trim(), nd = pd(dateStr) || today();
+  const op = (p.meta && p.meta.ops || []).slice(-1)[0];
+  const od = op ? pd(op.date) : (p.opDone ? pd(p.opDone) : null);
+  if (od && nd >= od) {
+    const n = daysBetween(od, nd);
+    const sl = String(lastLine(c[K.SURG]) || '').replace(/^\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*:?\s*(Done:)?\s*/i, '').replace(/\.?\s*Surgeon:.*$/i, '').replace(/\s*\(ICD-9 [^)]*\)/g, '').trim();
+    const what = op ? op.procedures.map(x => x.replace(/\s*\(ICD-9 [^)]*\)/, '')).join(', ') : (sl || 'operation');
+    if (n >= 1) return ordinal(n) + ' day post ' + what + ' (' + od.getDate() + '/' + (od.getMonth() + 1) + ') as a case of ' + dx + '. ';
+  }
+  const doa = pd(c[K.DOA]), day = doa ? daysBetween(doa, nd) + 1 : null;
+  return day ? ordinal(day) + ' day of admission as a case of ' + dx + '. ' : '';
+}
 function noteSheet(p) {
   const c = p.cells, day = dayOfStay(p);
-  const pre = (day ? ordinal(day) + ' day of admission as a case of ' + c[K.DX] + '. ' : '');
+  let pre = notePrefill(p, todayStr());
   modal(`<h2>ملاحظة يومية</h2><div class="mut" style="font-size:12.5px">${esc(c[K.NAME])} · بتنضاف أول الخلية، والقديمة بتصير رمادي</div>
     <div class="two">${field('التاريخ', 'n_date', { type: 'date', value: dmyToIso(todayStr()), req: true })}</div>
     ${field('الملاحظة (English)', 'n_text', { type: 'textarea', ltr: true, value: pre, req: true, rows: 6 })}
@@ -662,6 +676,7 @@ function noteSheet(p) {
     ${docPicker('اسم الدكتور اللي فحص (اختياري)', 'n_by', { value: S.me ? S.me.name : '' })}
     <div class="foot"><button class="btn b-pri" style="width:100%" id="n_save">حفظ الملاحظة</button></div>`, () => {
     document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { const t = $('#n_text'); t.value = t.value.replace(/\s*$/, '') + (t.value.trim() ? ', ' : '') + b.dataset.ins.toLowerCase().replace(/^./, s => t.value.trim() ? s : s.toUpperCase()); t.focus(); });
+    $('#n_date').onchange = () => { const np = notePrefill(p, isoToDmy(val('n_date'))); if (val('n_text') === pre.trim() || !val('n_text')) $('#n_text').value = np; pre = np; };
     $('#n_save').onclick = async e => {
       if (!needAll([['n_date', 'التاريخ إجباري'], ['n_text', 'اكتب الملاحظة']])) return;
       if (val('n_text') === pre.trim()) { needAll([['n_text_x', '']]); $('#n_text_e').textContent = 'كمّل الملاحظة'; $('#n_text_e').classList.remove('hide'); return; }
