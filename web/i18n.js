@@ -264,7 +264,7 @@ var D = {
   'هاي الخطوة بدها نت عشان تنفحص مع الشيت. جرب لما يرجع النت.': 'This step needs internet to be checked against the sheet. Try when you are back online.',
   'انحفظت على الجهاز وبتنبعت لما يرجع النت': 'Saved on this device; will be sent when the connection returns',
   'انبعت كل اللي كان مستني': 'Everything pending was sent',
-  'من القائمة المعتمدة (ICD-10 / ICD-9)': 'from the approved list (ICD-10 / ICD-9)',
+  'من القائمة المعتمدة (ICD-10)': 'from the approved list (ICD-10)',
   'التشخيص المكتوب:': 'Written diagnosis:', 'اختار التشخيص المعتمد اللي بيطابقه.': 'Choose the matching approved diagnosis.',
   'اختار التشخيص من القائمة المعتمدة': 'Choose the diagnosis from the approved list',
   'اختار التشخيص النهائي من القائمة المعتمدة': 'Choose the final diagnosis from the approved list',

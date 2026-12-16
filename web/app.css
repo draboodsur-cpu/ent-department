@@ -278,3 +278,9 @@ html.en body{direction:ltr}
 .thumb.vid,.bigimg.vid{background:#0f172a;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
 .thumb.vid .play,.bigimg.vid .play{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92);color:#0f172a;display:flex;align-items:center;justify-content:center;font-size:18px;padding-left:3px}
 .bigimg.vid .play{width:64px;height:64px;font-size:26px}
+.stephead{font-weight:800;font-size:13.5px;color:var(--pri);margin:4px 0 6px;padding-bottom:4px;border-bottom:2px solid #e0e7ff}
+.medlist{display:flex;flex-direction:column;gap:6px}
+.medrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.medrow.chg{border-color:#f59e0b;background:#fffbeb}.medrow .mn{font-size:13px;min-width:140px}
+.medrow input{flex-basis:100%;height:36px}
+.seg.sm button{padding:4px 10px;font-size:12px;height:30px}

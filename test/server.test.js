@@ -33,9 +33,9 @@ t('no rollover before 9:30 / same day', () => assert(names().includes('سامي 
 // admission: mandatory fields
 t('admit refuses missing age', () => assert(/العمر/.test(fail('admit', { name: 'x', dx: 'y', meds: 'z', ward: 'w', plan: 'p' }))));
 t('admit refuses free-text diagnosis', () => assert(/المعتمدة/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis', nid: '1', mobile: '1', meds: 'z', ward: 'w', plan: 'p' }))));
-t('admit refuses missing ID / mobile', () => assert(/الهوية|الجوال/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', meds: 'z', ward: 'w', plan: 'p' }))));
+t('admit refuses missing ID / mobile', () => assert(/الهوية|الجوال/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis [ICD-10 R04.0]', meds: 'z', ward: 'w', plan: 'p' }))));
 t('admit refuses missing meds', () => assert(/العلاج/.test(fail('admit', { name: 'x', age: '3', dx: 'y', ward: 'w', plan: 'p' }))));
-const a1 = call('admit', { name: 'طارق سمير', age: '40', gender: 'Male', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', nid: '400000001', mobile: '0599000001', meds: 'Tranexamic acid\nAcamol', ward: 'جراحة رجال', plan: 'Nasal packing, CBC', labs: 'Hb 11' });
+const a1 = call('admit', { name: 'طارق سمير', age: '40', gender: 'Male', dx: 'Epistaxis [ICD-10 R04.0]', nid: '400000001', mobile: '0599000001', meds: 'Tranexamic acid\nAcamol', ward: 'جراحة رجال', plan: 'Nasal packing, CBC', labs: 'Hb 11' });
 t('admit adds under دخول جديد with formatted cols', () => {
   const r = IN().find(r => r[0] === 'طارق سمير');
   assert.equal(col(r, 13), '- Tranexamic acid\n- Acamol');
@@ -44,12 +44,12 @@ t('admit adds under دخول جديد with formatted cols', () => {
   assert.equal(col(r, 7), '11/12/2026'); assert.equal(col(r, 14), 'د. عبد الهادي صيام');
   assert(names().indexOf('طارق سمير') < names().indexOf('حالات القسم'));
 });
-const a2 = call('admit', { name: 'سلمى عادل', age: '6', dx: 'Adenotonsillar hypertrophy [ICD-10 J35.3 | ICD-9 474.10]', nid: '400000002', mobile: '0599000002', meds: 'Acamol', ward: 'أطفال', plan: 'Adenotonsillectomy', section: 'ops', opDate: '12/12/2026', opName: 'Adenotonsillectomy' });
+const a2 = call('admit', { name: 'سلمى عادل', age: '6', dx: 'Adenotonsillar hypertrophy [ICD-10 J35.3]', nid: '400000002', mobile: '0599000002', meds: 'Acamol', ward: 'أطفال', plan: 'Adenotonsillectomy', section: 'ops', opDate: '12/12/2026', opName: 'Adenotonsillectomy' });
 t('surgery admission replaces placeholder', () => {
   assert(!names().includes('لا يوجد حالات عمليات'));
   const i = names().indexOf('حالات العمليات'); assert.equal(names()[i + 1], 'سلمى عادل');
 });
-t('surgery admission needs op date', () => assert(/تاريخ العملية/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', nid: '1', mobile: '1', meds: 'z', ward: 'w', plan: 'p', section: 'ops' }))));
+t('surgery admission needs op date', () => assert(/تاريخ العملية/.test(fail('admit', { name: 'x', age: '3', dx: 'Epistaxis [ICD-10 R04.0]', nid: '1', mobile: '1', meds: 'z', ward: 'w', plan: 'p', section: 'ops' }))));
 
 // note
 call('note', { id: a1.id, text: '1st day of admission. No more bleeding.', planUpdate: 'Remove packs tomorrow' });
@@ -109,12 +109,12 @@ DBsh.colRules = { 5: ['MALE', 'FEMALE'], 6: ['MSW', 'FSW', 'FIELD HOSP', 'MEDICA
 const D1 = call('discharge', { hadOp: false, id: a1.id, date: '11/12/2026', outcome: 'Improved', biopsy: false, category: 'Epistaxis' });
 t('discharge moves to DB mapped columns + removed from INPATIENT', () => {
   const db = g.__books[SID].sheets['ENT DATABASE'].data; const r = db[D1.dbRow - 1];
-  assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]');
+  assert.equal(D1.dbRow, dbLen + 1); assert.equal(r[0], 'طارق سمير'); assert.equal(r[13], 'Epistaxis [ICD-10 R04.0]');
   assert.equal(r[23], '11/12/2026'); assert.equal(r[26], 'Improved'); assert.equal(r[27], 'Epistaxis'); assert.equal(r[29], 'No');
   assert(r[20].startsWith('11/12/2026  2nd day.')); assert(r[19].includes('Medications:\n- Tranexamic acid'));
   assert(!names().includes('طارق سمير'));
 });
-const prev = call('discharge', { hadOp: false, id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9 | ICD-9 471.9]' });
+const prev = call('discharge', { hadOp: false, id: W.patients.find(p => p.cells[0] === 'هبة نمر سالم').id, date: '12/12/2026', outcome: 'Referred', referredTo: 'Pediatric surgery', biopsy: false, finalDx: 'Chronic rhinosinusitis with nasal polyps (Bilateral) [ICD-10 J33.9]' });
 t('final diagnosis replaces admission dx in archive, admission dx kept in notes', () => { const r = g.__books[SID].sheets['ENT DATABASE'].data[prev.dbRow - 1]; assert.match(r[13], /^Chronic rhinosinusitis with nasal polyps \(Bilateral\) \[ICD-10 J33.9/); assert.match(r[25], /Admission diagnosis: Nasal polyps/); });
 t('discharge returns previous admissions', () => assert(prev.previous.length >= 1));
 t('archive fits DB dropdowns (gender MALE, ward MSW)', () => {
@@ -205,7 +205,7 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('postponed wafd case moves under its new day sub-header', () => {
     const i = nm().indexOf('عمليات الثلاثاء 15/12'); assert(i > 0, 'sub created'); assert.equal(nm()[i + 1], 'رنا يوسف عابد');
   });
-  const base = { age: '30', dx: 'Epistaxis [ICD-10 R04.0 | ICD-9 784.7]', meds: 'Acamol', ward: 'جراحة ميداني', plan: 'FESS', section: 'wafd' };
+  const base = { age: '30', dx: 'Epistaxis [ICD-10 R04.0]', meds: 'Acamol', ward: 'جراحة ميداني', plan: 'FESS', section: 'wafd' };
   const inSh = g.__books[SID].sheets['INPATIENT'];
   inSh.colRules = { 5: ['MALE', 'FEMALE'], 6: ['MSW', 'FSW', 'FIELD HOSP', 'MEDICAL A', 'MEDICAL B', 'ICU CENTRAL', 'ICU INTERMEDIATE', 'MSF'] };
   const w1 = call('admit', Object.assign({}, base, { name: 'سامي وليد حسن', gender: 'Male', nid: '401234567', mobile: '0599111222 / 0567111222', opDate: '13/12/2026', opName: 'FESS' }));
@@ -383,4 +383,30 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('trach patients still read as trach', () => assert(call('ward').patients.some(p => p.section === 'trach')));
   t('A2 count formula covers the shared section', () => assert(/حالات مشتركة: "&qc/.test(String(g.__books[SID].sheets['INPATIENT'].formulas && g.__books[SID].sheets['INPATIENT'].formulas['A2'] || g.__books[SID].sheets['INPATIENT'].data[1][0]))));
 }
+
+// ------------------------------------------------ full resident scenario (his 16/12 story)
+{
+  const DXP = 'Parapharyngeal abscess [ICD-10 J39.0]';
+  const r = call('admit', { name: 'مريض سيناريو كامل', age: '49', gender: 'Male', nid: '402222333', mobile: '0599777888', ward: 'جراحة رجال', doa: '10/12/2026', admittedBy: 'Dr. Test',
+    dx: DXP, hx: '49 y/o M, sore throat 5 days, fever, dysphagia.', exam: 'Lt lateral pharyngeal wall bulge, trismus.', labs: 'WBC 16, CRP 80', imaging: '', biopsy: '', other: 'IV fluids',
+    meds: 'Rocephin 1 g IV q12h\nClindamycin 600 mg IV q8h', plan: 'CT neck tomorrow' });
+  const row = () => IN().find(x => x[0] === 'مريض سيناريو كامل');
+  t('scenario: admission keeps HX and O/E apart, labs dated, other tx', () => { const x = row(); assert(/dysphagia\.\nO\/E: Lt lateral/.test(x[9])); assert.equal(x[15], '10/12: WBC 16, CRP 80'); assert.equal(x[20], 'IV fluids'); assert(/MAIN PLAN|CT neck tomorrow/.test(x[11])); });
+  call('note', { id: r.id, date: '11/12/2026', text: 'CT done, collection confirmed.', imaging: 'CT neck: 2 cm Lt parapharyngeal collection', medsAdd: ['Decort 8 mg IV q8h'] });
+  t('scenario: new CT dated in IMAGING, Decort added with its date', () => { const x = row(); assert(/11\/12: CT neck: 2 cm/.test(x[16])); assert(/- Decort 8 mg IV q8h \(from 11\/12\)/.test(x[12])); assert(/Medications: started Decort/.test(x[10])); });
+  call('note', { id: r.id, date: '12/12/2026', text: 'Culture: sensitive to Meropenem.', culture: 'Pus culture: Klebsiella, sensitive to Meropenem', medsChange: [{ from: 'Rocephin 1 g IV q12h', to: 'Meronem 1 g IV q8h' }], medsStop: ['Clindamycin 600 mg IV q8h'] });
+  t('scenario: antibiotic switch and stop are recorded with dates, history kept', () => { const x = row()[12]; assert(/Rocephin 1 g IV q12h \(changed to Meronem 1 g IV q8h 12\/12\)/.test(x)); assert(/- Meronem 1 g IV q8h \(from 12\/12\)/.test(x)); assert(/Clindamycin 600 mg IV q8h \(stopped 12\/12\)/.test(x)); });
+  t('scenario: stopping a drug that is not on the list is refused', () => assert.match(g.call('note', { id: r.id, date: '12/12/2026', text: 'x', medsStop: ['Augmentin'] }, T).error, /مش موجود/));
+  t('scenario: discharge without an op asks first', () => assert.match(g.call('discharge', { id: r.id, date: '12/12/2026', outcome: 'Improved', biopsy: false }, T).error, /انعملت عملية/));
+  call('discharge', { id: r.id, date: '12/12/2026', outcome: 'Improved', biopsy: false, hadOp: false, disTo: 'Home' });
+  const db = call('database').rows.find(x => x.c[0] === 'مريض سيناريو كامل');
+  t('scenario: archive row has dx, history, CT, meds history, outcome and date', () => {
+    assert(db); assert(/Parapharyngeal abscess/.test(db.c[13])); assert(/O\/E: Lt lateral/.test(db.c[9] + db.c[10])); assert(/CT neck/.test(db.c[12])); assert(/Meronem/.test(db.c[18] + db.c[19] + JSON.stringify(db.c)));
+    assert.equal(db.c[26], 'Improved'); assert.equal(db.c[23], '12/12/2026'); assert(!IN().some(x => x[0] === 'مريض سيناريو كامل'));
+  });
+  call('biopsyAdd', { name: 'مريض عيادة', age: '55', nid: '403333444', mobile: '0599888999', dx: 'Neck mass', proc: 'FNA in clinic', specimen: 'Lt neck node FNA', sent: '12/12/2026', source: 'العيادة', by: 'Dr. Test' });
+  t('scenario: clinic biopsy (never admitted) goes on Pending Biopsy', () => { const b = call('biopsies').find(x => x.name === 'مريض عيادة'); assert(b && /pending/i.test(b.status) && /From: العيادة/.test(b.notes)); });
+  t('scenario: clinic biopsy refuses a future date', () => assert.match(g.call('biopsyAdd', { name: 'x', specimen: 'y', sent: '30/12/2026' }, T).error, /المستقبل/));
+}
+
 console.log(`\n${n} tests passed`);

@@ -424,14 +424,17 @@ function admit_(d, u) {
   row[C.ID - 1] = d.nid || '';
   row[C.DX - 1] = d.dx.trim();
   var hx = (d.hx || '').trim();
+  if (d.exam && String(d.exam).trim()) hx += (hx ? '\n' : '') + (/^\s*O\/?E\b/i.test(d.exam) ? '' : 'O/E: ') + String(d.exam).trim();
   if (d.labs) hx += (hx ? ' ' : '') + 'Labs: ' + d.labs.trim().replace(/\.?$/, '.');
   row[C.HX - 1] = hx;
   row[C.MEDS - 1] = medsText_(d.meds);
   row[C.ADMBY - 1] = d.admittedBy || u.name;
   if (section === 'ops' || section === 'wafd') row[C.SURG - 1] = shortDate_(d.opDate) + ': ' + (d.opName || d.plan);
   if (d.labs) row[C.LABS - 1] = shortDate_(doa) + ': ' + d.labs;
-  row[C.IMAGING - 1] = d.imaging || '';
-  row[C.CULTURE - 1] = d.culture || '';
+  row[C.IMAGING - 1] = d.imaging ? shortDate_(doa) + ': ' + String(d.imaging).trim() : '';
+  row[C.CULTURE - 1] = d.culture ? shortDate_(doa) + ': ' + String(d.culture).trim() : '';
+  if (d.biopsy && String(d.biopsy).trim()) row[C.BIOPSY - 1] = shortDate_(doa) + ': ' + String(d.biopsy).trim() + ' (Pending)';
+  if (d.other && String(d.other).trim()) row[C.OTHER - 1] = String(d.other).trim();
   row[C.NOTES - 1] = d.notes || '';
   row[C.APPID - 1] = id;
   fitValidation_(sh, target, row);
@@ -443,6 +446,9 @@ function admit_(d, u) {
   if (d.waitlistRow) meta.waitlistRow = d.waitlistRow;
   if (d.category) meta.category = d.category;
   metaSet_(id, meta);
+  if (d.biopsy && String(d.biopsy).trim())
+    sheet_(CFG.BX).appendRow([d.name.trim(), d.age, d.nid || '', d.mobile || '', d.dx.trim(), 'Admission', String(d.biopsy).trim(),
+      longDate_(doa), 'Pending', '', '', '', '', id]);
   try { rememberDoctors_([d.admittedBy], u); } catch (e) {}
   log_(u, 'admit', d.name, section + ' / ' + d.dx);
   return { id: id };
@@ -544,6 +550,8 @@ function note_(d, u) {
   var cell = f.sh.getRange(f.row, C.PROGRESS);
   var old = cell.getDisplayValue();
   var text = longDate_(date) + '  ' + String(d.text).trim();
+  var medsMsg = applyMedsChanges_(f, d, date);
+  if (medsMsg) text += (/[.!]$/.test(text) ? ' ' : '. ') + medsMsg;
   if (d.by) text += ' (' + d.by + ')';
   var nd = parseDate_(date), notes = old.split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
   var dOf = function (n) { var mm = n.match(/^(\d{1,2}\/\d{1,2}\/\d{4})/); return mm ? parseDate_(mm[1]) : null; };
@@ -565,6 +573,24 @@ function note_(d, u) {
   try { rememberDoctors_([d.by], u); } catch (e) {}
   log_(u, 'note', f.name, text.slice(0, 120));
   return true;
+}
+
+function applyMedsChanges_(f, d, date) {
+  var add = (d.medsAdd || []).map(function (x) { return String(x).trim().replace(/^[-•]\s*/, ''); }).filter(String);
+  var stop = (d.medsStop || []).map(function (x) { return String(x).trim(); }).filter(String);
+  var chg = (d.medsChange || []).filter(function (x) { return x && String(x.from || '').trim() && String(x.to || '').trim(); });
+  if (!add.length && !stop.length && !chg.length) return '';
+  var cell = f.sh.getRange(f.row, C.MEDS), sd = shortDate_(date);
+  var lines = String(cell.getDisplayValue() || '').split('\n').filter(function (x) { return x.trim(); });
+  var base = function (x) { return String(x).replace(/^[-•]\s*/, '').replace(/\s*\((from|added|stopped|changed to)[^)]*\)\s*$/i, '').trim(); };
+  var find = function (name) { var n = norm_(base(name)); for (var i = 0; i < lines.length; i++) if (norm_(base(lines[i])) === n && !/\((stopped|changed to)/i.test(lines[i])) return i; return -1; };
+  var parts = [];
+  stop.forEach(function (x) { var i = find(x); if (i < 0) throw new Error('الدواء "' + base(x) + '" مش موجود بقائمة الأدوية الحالية'); lines[i] = '- ' + base(lines[i]) + ' (stopped ' + sd + ')'; parts.push('stopped ' + base(x)); });
+  chg.forEach(function (x) { var i = find(x.from); if (i < 0) throw new Error('الدواء "' + base(x.from) + '" مش موجود بقائمة الأدوية الحالية'); var to = String(x.to).trim().replace(/^[-•]\s*/, ''); lines[i] = '- ' + base(lines[i]) + ' (changed to ' + to + ' ' + sd + ')'; lines.push('- ' + to + ' (from ' + sd + ')'); parts.push(base(x.from) + ' changed to ' + to); });
+  add.forEach(function (x) { lines.push('- ' + x + ' (from ' + sd + ')'); parts.push('started ' + x); });
+  cell.setValue(lines.join('\n'));
+  var m = metaGet_(d.id); m.medsChanged = date; metaSet_(d.id, m);
+  return 'Medications: ' + parts.join('; ') + '.';
 }
 
 function noteEdit_(d, u) {
@@ -1166,8 +1192,11 @@ function biopsies_() {
 
 function biopsyAdd_(d, u) {
   req_(d.name, 'الاسم'); req_(d.specimen, 'العينة'); req_(d.sent, 'تاريخ الإرسال');
+  if (parseDate_(d.sent) && parseDate_(d.sent) > parseDate_(today_())) throw new Error('تاريخ الإرسال ما بصير يكون بالمستقبل');
+  if (d.nid || d.mobile) checkIdMobile_(d.nid || null, d.mobile || null);
+  var notes = [d.source ? 'From: ' + d.source : '', d.by ? 'By: ' + d.by : '', d.notes || ''].filter(String).join(' · ');
   sheet_(CFG.BX).appendRow([d.name, d.age || '', d.nid || '', d.mobile || '', d.dx || '', d.proc || '', d.specimen,
-    longDate_(d.sent), 'Pending', '', '', d.notes || '', '', d.id || '']);
+    longDate_(d.sent), 'Pending', '', '', notes, '', d.id || '']);
   log_(u, 'biopsy add', d.name, d.specimen);
   return true;
 }
@@ -1605,7 +1634,7 @@ function lastDataRow_(sh) {
   return 1;
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function dxCoded_(v) { return /\[ICD-10 [A-Z][0-9][0-9A-Z.]* \| ICD-9 [^\]]+\]/.test(String(v || '')); }
+function dxCoded_(v) { return /\[ICD-10 [A-Z][0-9][0-9A-Z.]*( \| ICD-9 [^\]]+)?\]/.test(String(v || '')); }
 function req_(v, label) { if (v === undefined || v === null || !String(v).trim()) throw new Error('حقل إجباري ناقص: ' + label); return v; }
 function newId_() { return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); }
 function now_() { return Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'); }

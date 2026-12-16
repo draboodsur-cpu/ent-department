@@ -264,7 +264,7 @@ var D = {
   'هاي الخطوة بدها نت عشان تنفحص مع الشيت. جرب لما يرجع النت.': 'This step needs internet to be checked against the sheet. Try when you are back online.',
   'انحفظت على الجهاز وبتنبعت لما يرجع النت': 'Saved on this device; will be sent when the connection returns',
   'انبعت كل اللي كان مستني': 'Everything pending was sent',
-  'من القائمة المعتمدة (ICD-10 / ICD-9)': 'from the approved list (ICD-10 / ICD-9)',
+  'من القائمة المعتمدة (ICD-10)': 'from the approved list (ICD-10)',
   'التشخيص المكتوب:': 'Written diagnosis:', 'اختار التشخيص المعتمد اللي بيطابقه.': 'Choose the matching approved diagnosis.',
   'اختار التشخيص من القائمة المعتمدة': 'Choose the diagnosis from the approved list',
   'اختار التشخيص النهائي من القائمة المعتمدة': 'Choose the final diagnosis from the approved list',
@@ -568,6 +568,8 @@ function alertsOf(p) {
     const ld = lastDateIn(c[K.LABS]); const doa = pd(c[K.DOA]);
     if (ld && daysBetween(ld, t) > 3) out.push({ c: 'p-amb', t: 'آخر Labs ' + ld.getDate() + '/' + (ld.getMonth() + 1), k: 'labs' });
     else if (!ld && doa && daysBetween(doa, t) >= 2 && g === 'dept') out.push({ c: 'p-amb', t: 'ما في Labs مسجلة', k: 'labs' });
+    const mc = pd((p.meta && p.meta.medsChanged) || '') || doa;
+    if (mc && doa && daysBetween(doa, t) >= 5 && daysBetween(mc, t) >= 5) out.push({ c: 'p-amb', t: 'راجع الأدوية (آخر تغيير ' + mc.getDate() + '/' + (mc.getMonth() + 1) + ')', k: 'meds' });
   }
   // no daily note
   if (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') {
@@ -622,14 +624,33 @@ function dutiesOf(p) {
     const od = pd(p.opDone), n = od ? daysBetween(od, t) : 0;
     if (n >= 1 && !noteToday) out.push({ t: 'اليوم ' + n + ' بعد العملية: طلع ولا لسا؟', red: n >= 2, a: [['dis', '🏠 طلع (خروج)'], ['note', '✎ لسا، اكتب ملاحظة']] });
   }
-  if (!out.length && !noteToday && (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') && now.getHours() >= 11) {
-    const doa = pd(c[K.DOA]);
+  // the notes say an operation was done but none is recorded
+  if (p.section !== 'trach') {
+    const seen = new Set();
+    notesOf(c[K.PROGRESS]).slice(0, 6).forEach(n => {
+      const m = n.match(/^\d{1,2}\/\d{1,2}\/\d{4}/); if (!m) return;
+      const od = opMentionDate(n.slice(m[0].length), m[0]);
+      if (od && !opRecordedOn(p, od) && !seen.has(fmt(od))) { seen.add(fmt(od)); out.push({ t: 'الملاحظة بتقول انعملت عملية ' + od.getDate() + '/' + (od.getMonth() + 1) + ' وهي مش مسجلة', red: true, a: [['op@' + fmt(od), '✓ سجّل العملية']] }); }
+    });
+  }
+  // every day after admission needs its own note: list the missing days (last 10 days)
+  const doa = pd(c[K.DOA]);
+  if (doa) {
+    const have = new Set(notesOf(c[K.PROGRESS]).map(n => { const m = n.match(/^\d{1,2}\/\d{1,2}\/\d{4}/); const d = m ? pd(m[0]) : null; return d ? fmt(d) : ''; }));
+    const miss = [];
+    for (let k = 10; k >= 1; k--) { const d = new Date(t.getTime() - k * 86400000); if (d > doa && !have.has(fmt(d))) miss.push(d); }
+    const dm = d => d.getDate() + '/' + (d.getMonth() + 1);
+    if (miss.length) out.push({ t: 'ناقصة ملاحظة ' + (miss.length === 1 ? 'يوم ' : 'الأيام: ') + miss.map(dm).join('، '), red: true, a: miss.slice(-4).map(d => ['note@' + fmt(d), '✎ ' + dm(d)]) });
+  }
+  if (!out.some(x => x.a.some(a => a[0] === 'note' || a[0] === 'dis')) && !noteToday && (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') && now.getHours() >= 11) {
     if (doa && daysBetween(doa, t) >= 1) out.push({ t: 'ما انكتبت ملاحظة اليوم', a: [['note', '✎ اكتب']] });
   }
   return out;
 }
-function dutyAct(p, k) {
-  if (k === 'op') opSheet(p); else if (k === 'post') postponeSheet(p); else if (k === 'cancel') cancelAdmSheet(p);
+function dutyAct(p, k0) {
+  const [k, dt] = String(k0).split('@');
+  if (k === 'op' && dt) opSheet(p, { date: dt, note: true }); else if (k === 'note' && dt) noteSheet(p, dt);
+  else if (k === 'op') opSheet(p); else if (k === 'post') postponeSheet(p); else if (k === 'cancel') cancelAdmSheet(p);
   else if (k === 'dis') dischargeSheet(p); else if (k === 'note') noteSheet(p); else if (k === 'edit') editSheet(p);
 }
 function dutiesPanel(pts) {
@@ -638,7 +659,7 @@ function dutiesPanel(pts) {
   items.sort((a, b) => (b.d.red ? 1 : 0) - (a.d.red ? 1 : 0));
   return `<div class="duties"><div class="dh">لازم ينعمل اليوم <span class="cnt">${items.length}</span></div>
     ${items.map(({ p, d }) => `<div class="duty ${d.red ? 'red' : ''}"><div class="grow" data-open="${p.id}"><b>${esc(p.cells[K.NAME])}</b><div>${esc(d.t)}</div></div>
-      <div class="dbtns">${d.a.map(([k, l]) => `<button class="btn sm ${k === 'op' || k === 'note' || k === 'edit' ? 'b-pri' : k === 'dis' ? 'b-grn' : 'b-ghost'}" data-duty="${p.id}|${k}">${l}</button>`).join('')}</div></div>`).join('')}</div>`;
+      <div class="dbtns">${d.a.map(([k, l]) => `<button class="btn sm ${/^(op|note|edit)/.test(k) ? 'b-pri' : k === 'dis' ? 'b-grn' : 'b-ghost'}" data-duty="${p.id}|${k}">${l}</button>`).join('')}</div></div>`).join('')}</div>`;
 }
 
 /* ---------------------------------------------------------------- apps bar (shared with MCQ / OSCE / Residency) */
@@ -873,7 +894,7 @@ async function viewPatient(id, tab) {
       ${day ? `<div class="dayb"><b>${day}</b><span style="font-size:10.5px;opacity:.8">يوم</span></div>` : ''}</div>
       <div class="en" style="margin-top:12px;font-size:15.5px;font-weight:600;text-align:right;display:block">${esc(c[K.DX])}</div>
       ${p.opDone ? `<div class="pill p-vio" style="margin-top:8px">✓ العملية انعملت ${esc(p.opDone)}</div>` : ''}</div>
-    <div class="pad">${dutiesOf(p).map(d => `<div class="duty ${d.red ? 'red' : ''}" style="margin-top:12px"><div class="grow"><div>${esc(d.t)}</div></div><div class="dbtns">${d.a.map(([k, l]) => `<button class="btn sm ${k === 'op' || k === 'note' || k === 'edit' ? 'b-pri' : k === 'dis' ? 'b-grn' : 'b-ghost'}" data-pduty="${k}">${l}</button>`).join('')}</div></div>`).join('')}
+    <div class="pad">${dutiesOf(p).map(d => `<div class="duty ${d.red ? 'red' : ''}" style="margin-top:12px"><div class="grow"><div>${esc(d.t)}</div></div><div class="dbtns">${d.a.map(([k, l]) => `<button class="btn sm ${/^(op|note|edit)/.test(k) ? 'b-pri' : k === 'dis' ? 'b-grn' : 'b-ghost'}" data-pduty="${k}">${l}</button>`).join('')}</div></div>`).join('')}
     <div class="seg" style="margin-top:12px">${tabs.map(([k, t]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${body}
     <div style="height:70px"></div>
@@ -925,10 +946,11 @@ function modal(html, onMount) {
   return ov;
 }
 function closeModal() { const o = $('#ov'); if (o) o.remove(); S.modal = false; if (S.pendingRedraw) { S.pendingRedraw = false; setTimeout(route, 0); } }
-/* ---------------------------------------------- approved diagnoses (ICD-10 / ICD-9-CM) */
+/* ---------------------------------------------- approved diagnoses (ICD-10) */
 const DXL = window.ENT_DX || [];
-const DX_RE = /^(.*?)(?: \((Rt|Lt|Bilateral)\))? \[ICD-10 ([^ |\]]+) \| ICD-9 ([^\]]+)\]$/;
-function dxCompose(parts, det) { return parts.map(e => e.n + (e.side ? ' (' + e.side + ')' : '') + ' [ICD-10 ' + e.i10 + ' | ICD-9 ' + e.i9 + ']').join(' + ') + (det ? ' — ' + det : ''); }
+// Diagnoses carry ICD-10 only (his rule 16/12: ICD-9 is for operations). Older text with "| ICD-9 x" is still read.
+const DX_RE = /^(.*?)(?: \((Rt|Lt|Bilateral)\))? \[ICD-10 ([^ |\]]+)(?: \| ICD-9 ([^\]]+))?\]$/;
+function dxCompose(parts, det) { return parts.map(e => e.n + (e.side ? ' (' + e.side + ')' : '') + ' [ICD-10 ' + e.i10 + ']').join(' + ') + (det ? ' — ' + det : ''); }
 function dxParse(v) {
   v = String(v || ''); let det = '';
   const k = v.indexOf(' — '); if (k >= 0) { det = v.slice(k + 3).trim(); v = v.slice(0, k); }
@@ -937,7 +959,7 @@ function dxParse(v) {
   return { parts, det, legacy };
 }
 function dxIsCoded(v) { const p = dxParse(v); return p.parts.length > 0 && !p.legacy; }
-function dxMatches(d, text) { const t = String(text || ''); if (!t) return false; if (t.toLowerCase().includes(d.n.toLowerCase()) || t.includes('ICD-10 ' + d.i10 + ' ')) return true; try { return !!d.al && new RegExp(d.al, 'i').test(t); } catch (e) { return false; } }
+function dxMatches(d, text) { const t = String(text || ''); if (!t) return false; if (t.toLowerCase().includes(d.n.toLowerCase()) || t.includes('ICD-10 ' + d.i10 + ' ') || t.includes('ICD-10 ' + d.i10 + ']')) return true; try { return !!d.al && new RegExp(d.al, 'i').test(t); } catch (e) { return false; } }
 function dxSearch(q) {
   q = q.trim().toLowerCase(); if (!q) return [];
   const words = q.split(/\s+/);
@@ -946,7 +968,7 @@ function dxSearch(q) {
 }
 function dxPicker(id, value, label) {
   const p = dxParse(value);
-  return `<div class="dxp" id="${id}_w"><div class="lab">${esc(label || 'DIAGNOSIS')}<span class="req">*</span> <span class="mut" style="font-weight:400;font-size:11.5px">من القائمة المعتمدة (ICD-10 / ICD-9)</span></div>
+  return `<div class="dxp" id="${id}_w"><div class="lab">${esc(label || 'DIAGNOSIS')}<span class="req">*</span> <span class="mut" style="font-weight:400;font-size:11.5px">من القائمة المعتمدة (ICD-10)</span></div>
     ${p.legacy ? `<div class="banner amb" style="font-size:12px">التشخيص المكتوب: <b class="ltr">${esc(p.legacy)}</b>. اختار التشخيص المعتمد اللي بيطابقه.</div>` : ''}
     <div id="${id}_sel" class="chk" style="margin-bottom:6px"></div>
     <div class="search">${ICON.search}<input class="inp ltr" id="${id}_q" autocomplete="off" placeholder="Search diagnosis or ICD-10, e.g. peritonsillar / J36"></div>
@@ -959,13 +981,13 @@ function bindDxPicker(id, value) {
   const hid = $('#' + id), q = $('#' + id + '_q'), res = $('#' + id + '_res'), det = $('#' + id + '_det');
   const write = () => { hid.value = st.parts.length ? dxCompose(st.parts, det.value.trim()) : ''; };
   const draw = () => {
-    $('#' + id + '_sel').innerHTML = st.parts.map((e, i) => `<span class="chip on ltr dxchip">${esc(e.n)} <small>${esc(e.i10)} · ${esc(e.i9)}</small>
+    $('#' + id + '_sel').innerHTML = st.parts.map((e, i) => `<span class="chip on ltr dxchip">${esc(e.n)} <small>${esc(e.i10)}</small>
       <select data-side="${i}">${['', 'Rt', 'Lt', 'Bilateral'].map(sd => `<option value="${sd}" ${e.side === sd ? 'selected' : ''}>${sd || 'side'}</option>`).join('')}</select><b data-rmdx="${i}" style="cursor:pointer">✕</b></span>`).join('');
     document.querySelectorAll('#' + id + '_sel [data-side]').forEach(sel => sel.onchange = () => { st.parts[+sel.dataset.side].side = sel.value; write(); });
     document.querySelectorAll('#' + id + '_sel [data-rmdx]').forEach(b => b.onclick = () => { st.parts.splice(+b.dataset.rmdx, 1); draw(); });
     write();
   };
-  const show = list => { res.innerHTML = list.map((d, i) => `<button type="button" class="dxopt ltr" data-dxi="${DXL.indexOf(d)}"><b>${esc(d.n)}</b><span>ICD-10 ${esc(d.i10)} · ICD-9 ${esc(d.i9)} · ${esc(d.g)}</span></button>`).join('');
+  const show = list => { res.innerHTML = list.map((d, i) => `<button type="button" class="dxopt ltr" data-dxi="${DXL.indexOf(d)}"><b>${esc(d.n)}</b><span>ICD-10 ${esc(d.i10)} · ${esc(d.g)}</span></button>`).join('');
     res.querySelectorAll('[data-dxi]').forEach(b => b.onclick = () => { const d = DXL[+b.dataset.dxi]; if (!st.parts.some(x => x.n === d.n)) st.parts.push({ n: d.n, i10: d.i10, i9: d.i9, side: '' }); q.value = ''; res.innerHTML = ''; draw(); }); };
   q.oninput = () => show(dxSearch(q.value));
   det.oninput = write;
@@ -1016,27 +1038,79 @@ function notePrefill(p, dateStr) {
   const doa = pd(c[K.DOA]), day = doa ? daysBetween(doa, nd) + 1 : null;
   return day ? ordinal(day) + ' day of admission as a case of ' + dx + '. ' : '';
 }
-function noteSheet(p) {
-  const c = p.cells, day = dayOfStay(p);
-  let pre = notePrefill(p, todayStr());
-  modal(`<h2>ملاحظة يومية</h2><div class="mut" style="font-size:12.5px">${esc(c[K.NAME])} · بتنضاف أول الخلية، والقديمة بتصير رمادي</div>
-    <div class="two">${field('التاريخ', 'n_date', { type: 'date', value: dmyToIso(todayStr()), req: true })}</div>
-    ${field('الملاحظة (English)', 'n_text', { type: 'textarea', ltr: true, value: pre, req: true, rows: 6 })}
+/* A note that says an operation was done ("underwent FESS", "Day 0 post ...", "1st day post FESS") while no
+   operation is recorded for that day: return the operation date it implies, so the app can ask to record it. */
+function opMentionDate(text, noteDate) {
+  const t = String(text || ''), nd = pd(noteDate); if (!nd) return null;
+  if (/\b(for|planned|plan|scheduled|tomorrow|booked|candidate)\b[^.]{0,30}\b(fess|operation|surgery|septoplasty|tonsillectomy|tracheostomy|bronchoscopy)/i.test(t) && !/\b(underwent|day 0 post|done under)/i.test(t)) return null;
+  const m = t.match(/\b(\d{1,2})(st|nd|rd|th) (post[- ]?op(erative)? )?day post\b|\b(\d{1,2})(st|nd|rd|th) day post[- ]?op|\bday (\d{1,2}) post\b/i);
+  if (m) { const n = +(m[1] || m[5] || m[7]); return n >= 0 && n < 30 ? new Date(nd.getTime() - n * 86400000) : null; }
+  if (/\b(underwent|day 0 post|post[- ]?op(erative)?ly|was operated|operated today|done under (g\.?a|l\.?a|general|local)|under g\.?a\.? (was )?done|intra-?op(erative)? findings?)\b/i.test(t)) return nd;
+  return null;
+}
+function opRecordedOn(p, d) {
+  if (!d) return true;
+  const ops = (p.meta && p.meta.ops) || [];
+  if (ops.some(o => { const od = pd(o.date); return od && Math.abs(daysBetween(od, d)) <= 1; })) return true;
+  if (p.opDone) { const od = pd(p.opDone); if (od && Math.abs(daysBetween(od, d)) <= 1) return true; }
+  return String(p.cells[K.SURG] || '').split('\n').some(l => /done|انعملت|\bpost\b/i.test(l) && (() => { const m = l.match(/^\s*(\d{1,2})\/(\d{1,2})/); return m && +m[1] === d.getDate() && +m[2] === d.getMonth() + 1; })());
+}
+function activeMeds(v) { return String(v || '').split('\n').map(x => x.trim()).filter(x => x && !/\((stopped|changed to)/i.test(x)).map(x => x.replace(/^[-•]\s*/, '')); }
+function medName(x) { return String(x).replace(/\s*\((from|added)[^)]*\)\s*$/i, '').trim(); }
+function noteSheet(p, forDate) {
+  const c = p.cells, d0 = forDate || todayStr();
+  let pre = notePrefill(p, d0);
+  const meds = activeMeds(c[K.MEDS]);
+  modal(`<h2>ملاحظة يومية</h2><div class="mut" style="font-size:12.5px">${esc(c[K.NAME])} · الأحدث بيطلع أول الخلية، والقديمة بتصير رمادي</div>
+    <div class="two">${field('التاريخ', 'n_date', { type: 'date', value: dmyToIso(d0), req: true })}</div>
+    ${field('DAILY PROGRESS (English)', 'n_text', { type: 'textarea', ltr: true, value: pre, req: true, rows: 6 })}
     <div class="chk" style="margin-top:8px">${['Afebrile', 'Vitally stable', 'No new complaints', 'Tolerating oral diet', 'No active bleeding', 'Wound clean', 'Pain controlled'].map(x => `<button type="button" class="chip" data-ins="${x}">${x}</button>`).join('')}</div>
-    ${field('تحديث الخطة (اختياري)', 'n_plan', { ltr: true, ph: 'e.g. Repeat CBC tomorrow' })}
-    <div class="two">${field('Labs اليوم (اختياري)', 'n_labs', { ltr: true, ph: 'WBC 9, Hb 12' })}${field('Culture (اختياري)', 'n_cul', { ltr: true, ph: 'Pus culture sent' })}</div>
+    <div class="stephead" style="margin-top:16px">الجديد اليوم (اختياري)</div>
+    <div class="two">${field('LABS جديدة', 'n_labs', { ltr: true, ph: 'WBC 9, Hb 12' })}${field('IMAGING جديد', 'n_img', { ltr: true, ph: 'CT neck: ...' })}</div>
+    <div class="two">${field('CULTURE', 'n_cul', { ltr: true, ph: 'Pus culture sent / result' })}${field('تحديث الخطة', 'n_plan', { ltr: true, ph: 'e.g. Repeat CBC tomorrow' })}</div>
+    <div class="stephead" style="margin-top:16px">الأدوية</div>
+    ${meds.length ? `<div class="medlist">${meds.map((m, k) => `<div class="medrow" data-med="${k}"><div class="ltr grow mn">${esc(m)}</div>
+      <div class="seg sm" data-medact="${k}"><button type="button" data-v="" class="on">مكمّل</button><button type="button" data-v="stop">وقف</button><button type="button" data-v="chg">تغيّر</button></div>
+      <input class="inp ltr hide" data-medto="${k}" placeholder="الدواء الجديد بداله"></div>`).join('')}</div>` : '<div class="mut" style="font-size:12.5px">ما في أدوية مسجلة</div>'}
+    ${field('أدوية جديدة (كل دواء بسطر)', 'n_madd', { type: 'textarea', ltr: true, rows: 2, ph: 'Decort 8 mg IV q8h' })}
     ${docPicker('اسم الدكتور اللي فحص (اختياري)', 'n_by', { value: S.me ? S.me.name : '' })}
     <div class="foot"><button class="btn b-pri" style="width:100%" id="n_save">حفظ الملاحظة</button></div>`, () => {
     document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { const t = $('#n_text'); t.value = t.value.replace(/\s*$/, '') + (t.value.trim() ? ', ' : '') + b.dataset.ins.toLowerCase().replace(/^./, s => t.value.trim() ? s : s.toUpperCase()); t.focus(); });
+    document.querySelectorAll('[data-medact]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => {
+      g.dataset.v = b.dataset.v; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      const k = g.dataset.medact; document.querySelector(`[data-medto="${k}"]`).classList.toggle('hide', b.dataset.v !== 'chg');
+      g.closest('.medrow').classList.toggle('chg', !!b.dataset.v);
+    }));
     $('#n_date').onchange = () => { const np = notePrefill(p, isoToDmy(val('n_date'))); if (val('n_text') === pre.trim() || !val('n_text')) $('#n_text').value = np; pre = np; };
     $('#n_save').onclick = async e => {
       if (!needAll([['n_date', 'التاريخ إجباري'], ['n_text', 'اكتب الملاحظة']])) return;
       if (val('n_text') === pre.trim()) { needAll([['n_text_x', '']]); $('#n_text_e').textContent = 'كمّل الملاحظة'; $('#n_text_e').classList.remove('hide'); return; }
-      if (isoToDmy(val('n_date')) !== todayStr() && !e.currentTarget.dataset.okDate) {
+      const medsStop = [], medsChange = [];
+      let bad = false;
+      document.querySelectorAll('[data-medact]').forEach(g => {
+        const k = +g.dataset.medact, v = g.dataset.v || '';
+        if (v === 'stop') medsStop.push(medName(meds[k]));
+        if (v === 'chg') { const to = (document.querySelector(`[data-medto="${k}"]`).value || '').trim(); if (!to) bad = true; else medsChange.push({ from: medName(meds[k]), to }); }
+      });
+      if (bad) { toast('اكتب الدواء الجديد للدواء اللي تغيّر', true); return; }
+      const medsAdd = val('n_madd').split('\n').map(x => x.trim()).filter(Boolean);
+      if (isoToDmy(val('n_date')) !== todayStr() && !forDate && !e.currentTarget.dataset.okDate) {
         e.currentTarget.dataset.okDate = '1';
         toast('انتبه: تاريخ الملاحظة ' + isoToDmy(val('n_date')) + ' مش تاريخ اليوم. إذا متأكد اضغط حفظ كمان مرة.', true); return;
       }
-      await run(e.currentTarget, () => api('note', { id: p.id, date: isoToDmy(val('n_date')), text: val('n_text'), planUpdate: val('n_plan'), labs: val('n_labs'), culture: val('n_cul'), cultureSent: /sent/i.test(val('n_cul')), by: val('n_by') }));
+      const ndate = isoToDmy(val('n_date')), ntext = val('n_text');
+      await run(e.currentTarget, () => api('note', { id: p.id, date: ndate, text: ntext, planUpdate: val('n_plan'), labs: val('n_labs'), imaging: val('n_img'), culture: val('n_cul'), cultureSent: /sent/i.test(val('n_cul')), by: val('n_by'), medsAdd, medsStop, medsChange }));
+      const od = opMentionDate(ntext, ndate);
+      if (od && p.section !== 'trach' && !opRecordedOn(p, od)) {
+        closeModal(); toast('انحفظت الملاحظة'); await loadWard(true);
+        const q = P(p.id) || p, ods = fmt(od);
+        modal(`<h2>انعملت عملية؟</h2><div style="font-size:14px;margin-top:6px">الملاحظة بتقول إنه ${esc(q.cells[K.NAME])} انعملتله عملية بتاريخ <b>${esc(ods)}</b>، بس العملية مش مسجلة بالبرنامج.</div>
+          <div class="foot"><button class="btn b-grn" style="width:100%" id="qo_yes">✓ سجّل العملية هلأ</button><button class="btn b-ghost" style="width:100%;margin-top:8px" id="qo_no">لا، ما انعملت عملية</button></div>`, () => {
+          $('#qo_yes').onclick = () => { closeModal(); opSheet(q, { date: ods, note: true }); };
+          $('#qo_no').onclick = () => { closeModal(); viewPatient(q.id); };
+        });
+        return;
+      }
       afterSave('انحفظت الملاحظة', p.id);
     };
   });
@@ -1227,13 +1301,14 @@ function bindOpFields(prefix) {
     return { procedures: [...sel], date: isoToDmy(val(prefix + '_date')), anesthesia: val(prefix + '_an'), surgeon: val(prefix + '_sur'), assistant: [val(prefix + '_as'), val(prefix + '_as2')].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', '), findings: val(prefix + '_find'), biopsy: b, specimen: val(prefix + '_spec') };
   };
 }
-function opSheet(p) {
-  modal(`<h2>✓ تسجيل العملية</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · بتنكتب بالـ SURGERIES وبالـ DAILY PROGRESS${p.section === 'wafd' || p.section === 'ops' ? ' وبتتعلّم Done بقائمة الانتظار' : ''}</div>
+function opSheet(p, o = {}) {
+  modal(`<h2>✓ تسجيل العملية</h2>${o.note ? `<div class="banner amb" style="margin-top:8px">الملاحظة بتقول إنه انعملت عملية بتاريخ ${esc(o.date)}، بس ما في عملية مسجلة. سجّلها هون عشان تنحسب صح (قائمة الانتظار، اللوق بوك، الأرشيف).</div>` : ''}<div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · بتنكتب بالـ SURGERIES وبالـ DAILY PROGRESS${p.section === 'wafd' || p.section === 'ops' ? ' وبتتعلّم Done بقائمة الانتظار' : ''}</div>
     ${p.opDone ? `<div class="banner amb">في عملية مسجلة بتاريخ ${esc(p.opDone)}. لو هاي عملية تانية كمّل.</div>` : ''}
     ${opFields(p, 'o')}
     <div class="foot"><button class="btn b-grn" style="width:100%" id="o_save">حفظ العملية</button>
     <button class="btn b-ghost" style="width:100%;margin-top:8px" id="o_cancel">العملية ما انعملت (تأجلت / ألغيت)</button></div>`, () => {
     const get = bindOpFields('o');
+    if (o.date && $('#o_date')) $('#o_date').value = dmyToIso(o.date);
     $('#o_save').onclick = async e => { const d = get(); if (!d) return; await run(e.currentTarget, () => api('operation', Object.assign({ id: p.id }, d))); afterSave('انسجلت العملية', p.id); };
     $('#o_cancel').onclick = () => cancelOpSheet(p);
   });
@@ -1472,7 +1547,7 @@ const ADM = { step: 1, d: {} };
 function viewAdmit() {
   if (!S.ward) { loadWard().then(viewAdmit).catch(e => toast(e.message, true)); shell('ward', '<div class="spin"></div>'); return; }
   const d = ADM.d, st = ADM.step;
-  const bar = [1, 2, 3].map(i => `<i style="width:28px;height:5px;border-radius:3px;display:inline-block;background:${i < st ? 'var(--green)' : i === st ? 'var(--pri)' : '#d4dbe6'}"></i>`).join(' ');
+  const bar = [1, 2, 3, 4].map(i => `<i style="width:28px;height:5px;border-radius:3px;display:inline-block;background:${i < st ? 'var(--green)' : i === st ? 'var(--pri)' : '#d4dbe6'}"></i>`).join(' ');
   let body = '';
   if (st === 1) {
     body = `<button class="card" id="wlbtn" style="width:100%;padding:12px;display:flex;align-items:center;gap:10px;border-style:dashed;border-color:#93c5fd;background:#f8fbff;text-align:right">
@@ -1488,29 +1563,33 @@ function viewAdmit() {
       <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || todayStr()), req: true })}${docPicker('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
       <div id="a_opw" class="${['ops', 'wafd'].includes(d.section) ? '' : 'hide'}"><div class="two">${field('تاريخ العملية', 'a_opdate', { type: 'date', value: dmyToIso(d.opDate || ''), req: true })}${field('العملية', 'a_opname', { ltr: true, value: d.opName, req: true, ph: 'FESS' })}</div></div>`;
   } else if (st === 2) {
-    body = `${dxPicker('a_dx', d.dx)}
-      ${field('ADMISSION HISTORY & EXAMINATION', 'a_hx', { type: 'textarea', ltr: true, value: d.hx, rows: 6, ph: 'xx y/o male, no CMI, no drug allergy, c/o ... O/E: ...' })}
-      ${field('Labs الدخول', 'a_labs', { ltr: true, value: d.labs, ph: 'WBC 9, Hb 13, PLT 250' })}
-      ${field('Imaging', 'a_imaging', { ltr: true, value: d.imaging, ph: 'CT sinus: ...' })}
-      ${field('العلاج / MEDICATIONS (كل دواء بسطر)', 'a_meds', { type: 'textarea', ltr: true, req: true, value: d.meds, rows: 4, ph: 'Rocephin 1 g IV q12h\nFlagyl 500 mg q8h' })}
-      ${field('MAIN PLAN', 'a_plan', { req: true, ltr: true, value: d.plan, ph: 'IV antibiotics / FESS ...' })}
-      ${field('Culture', 'a_culture', { ltr: true, value: d.culture, ph: 'Pus culture sent' })}
+    body = `<div class="stephead">① البيانات السريرية</div>
+      ${dxPicker('a_dx', d.dx)}
+      ${field('HISTORY', 'a_hx', { type: 'textarea', ltr: true, value: d.hx, rows: 4, ph: 'xx y/o male, no CMI, no drug allergy, c/o ... since ...' })}
+      ${field('EXAMINATION', 'a_exam', { type: 'textarea', ltr: true, value: d.exam, rows: 3, ph: 'O/E: vitally stable, ... ' })}
+      <div class="two">${field('LABS', 'a_labs', { ltr: true, value: d.labs, ph: 'WBC 9, Hb 13, PLT 250' })}${field('IMAGING', 'a_imaging', { ltr: true, value: d.imaging, ph: 'CT neck: ... (فاضي إذا لسا)' })}</div>
+      <div class="two">${field('CULTURE', 'a_culture', { ltr: true, value: d.culture, ph: 'Pus culture sent' })}${field('BIOPSY (إذا انبعتت)', 'a_biopsy', { ltr: true, value: d.biopsy, ph: 'e.g. Lt neck node excision' })}</div>
+      ${field('OTHERS', 'a_other', { ltr: true, value: d.other, ph: 'e.g. IV fluids, O2, consultations' })}
       ${field('تصنيف (اختياري، للأبحاث)', 'a_cat', { value: d.category, list: 'cats' })}
       <datalist id="cats">${categories().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+  } else if (st === 3) {
+    body = `<div class="stephead">② المانجمنت</div>
+      ${field('MEDICATIONS (كل دواء بسطر)', 'a_meds', { type: 'textarea', ltr: true, req: true, value: d.meds, rows: 5, ph: 'Rocephin 1 g IV q12h\nFlagyl 500 mg q8h' })}
+      ${field('MAIN PLAN', 'a_plan', { req: true, ltr: true, value: d.plan, ph: 'IV antibiotics, CT neck tomorrow / FESS ...' })}`;
   } else {
     const rows = [['النوع', SECTION_NAMES[d.section || 'new']], ['الاسم', d.name], ['العمر', d.age], ['الجنس', d.gender], ['الهوية', d.nid], ['الجوال', d.mobile], ['القسم / الغرفة', d.ward], ['تاريخ الدخول', d.doa], ['أدخله', d.admittedBy],
-      ['DIAGNOSIS', d.dx], ['History', d.hx], ['Labs', d.labs], ['Imaging', d.imaging], ['Medications', d.meds], ['MAIN PLAN', d.plan], ['Culture', d.culture], ['العملية', d.opDate ? d.opDate + ' · ' + d.opName : '']];
+      ['DIAGNOSIS', d.dx], ['History', d.hx], ['Examination', d.exam], ['Labs', d.labs], ['Imaging', d.imaging], ['Culture', d.culture], ['Biopsy', d.biopsy], ['Others', d.other], ['Medications', d.meds], ['MAIN PLAN', d.plan], ['العملية', d.opDate ? d.opDate + ' · ' + d.opName : '']];
     body = `<div class="card blk"><table class="fieldtbl">${rows.filter(r => r[1]).map(r => `<tr><td>${esc(r[0])}</td><td class="v">${esc(r[1])}</td></tr>`).join('')}</table></div>
       <div class="banner grn">✓ كل الحقول الإجبارية تعبّت. بعد الحفظ بينضاف صف جديد بالشيت تحت "${esc(SECTION_NAMES[d.section || 'new'])}".</div>`;
   }
-  const html = `<div class="top"><div class="grow"><a class="k" href="#ward" id="a_x">‹ إلغاء</a><h1>دخول جديد</h1></div><div style="text-align:left"><div class="mut" style="font-size:11.5px">خطوة ${st} من 3</div>${bar}</div></div>
+  const html = `<div class="top"><div class="grow"><a class="k" href="#ward" id="a_x">‹ إلغاء</a><h1>دخول جديد</h1></div><div style="text-align:left"><div class="mut" style="font-size:11.5px">خطوة ${st} من 4</div>${bar}</div></div>
     <div class="pad" style="max-width:640px">${body}<div class="missing errt hide" id="a_miss" style="text-align:center;margin-top:14px;font-size:12.5px"></div>
-    <div class="two" style="margin-top:16px">${st > 1 ? '<button class="btn b-ghost" id="a_back">رجوع</button>' : ''}<button class="btn b-pri" id="a_next">${st === 3 ? 'حفظ الدخول' : 'التالي'}</button></div><div style="height:30px"></div></div>`;
+    <div class="two" style="margin-top:16px">${st > 1 ? '<button class="btn b-ghost" id="a_back">رجوع</button>' : ''}<button class="btn b-pri" id="a_next">${st === 4 ? 'حفظ الدخول' : 'التالي'}</button></div><div style="height:30px"></div></div>`;
   shell('ward', html);
   if ($('#a_dx_q')) bindDxPicker('a_dx', d.dx);
   const collect = () => {
     const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
-    const map = { a_name: 'name', a_age: 'age', a_gender: 'gender', a_nid: 'nid', a_mobile: 'mobile', a_dob: 'dob', a_ward: 'ward', a_by: 'admittedBy', a_opname: 'opName', a_dx: 'dx', a_hx: 'hx', a_labs: 'labs', a_imaging: 'imaging', a_meds: 'meds', a_plan: 'plan', a_culture: 'culture', a_cat: 'category' };
+    const map = { a_name: 'name', a_age: 'age', a_gender: 'gender', a_nid: 'nid', a_mobile: 'mobile', a_dob: 'dob', a_ward: 'ward', a_by: 'admittedBy', a_opname: 'opName', a_dx: 'dx', a_hx: 'hx', a_exam: 'exam', a_labs: 'labs', a_imaging: 'imaging', a_meds: 'meds', a_plan: 'plan', a_culture: 'culture', a_biopsy: 'biopsy', a_other: 'other', a_cat: 'category' };
     Object.keys(map).forEach(id => { const v = g(id); if (v === undefined) return; if (id === 'a_dx' && !v && d.dx && !dxIsCoded(d.dx)) return; d[map[id]] = v; });
     if (g('a_doa') !== undefined) d.doa = isoToDmy(g('a_doa'));
     if (g('a_opdate') !== undefined) d.opDate = g('a_opdate') ? isoToDmy(g('a_opdate')) : '';
@@ -1524,7 +1603,8 @@ function viewAdmit() {
     collect();
     let req = [];
     if (st === 1) { req = [['a_name', 'الاسم إجباري'], ['a_age', 'العمر إجباري'], ['a_ward', 'لازم تختار وين المريض نايم'], ['a_nid', 'رقم الهوية إجباري'], ['a_mobile', 'رقم الجوال إجباري'], ['a_doa', 'تاريخ الدخول'], ['a_by', 'مين أدخله']]; if (['ops', 'wafd'].includes(d.section)) req.push(['a_opdate', 'تاريخ العملية إجباري'], ['a_opname', 'اكتب العملية']); }
-    if (st === 2) req = [['a_dx', 'اختار التشخيص من القائمة المعتمدة'], ['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
+    if (st === 2) req = [['a_dx', 'اختار التشخيص من القائمة المعتمدة'], ['a_hx', 'الـ History إجباري'], ['a_exam', 'الـ Examination إجباري']];
+    if (st === 3) req = [['a_meds', 'العلاج إجباري'], ['a_plan', 'الخطة إجبارية']];
     if (!needAll(req)) { const m = $('#a_miss'); const T = x => window.ENT_I18N ? ENT_I18N.tr(x) : x; const en = window.ENT_I18N && ENT_I18N.lang() === 'en';
       m.textContent = T('ناقص:') + ' ' + req.filter(([id]) => !val(id)).map(r => T(r[1].replace(/ إجباري[ة]?|لازم |اكتب /g, ''))).join(en ? ', ' : '، '); m.classList.remove('hide'); return; }
     if (st === 1) {
@@ -1535,7 +1615,7 @@ function viewAdmit() {
         const m = $('#a_miss'); m.textContent = 'هاد المريض موجود بالقسم أصلاً. افتح ملفه بدل ما تدخله مرة تانية.'; m.classList.remove('hide'); return;
       }
     }
-    if (st < 3) { ADM.step++; viewAdmit(); window.scrollTo(0, 0); return; }
+    if (st < 4) { ADM.step++; viewAdmit(); window.scrollTo(0, 0); return; }
     const r = await run(e.currentTarget, () => api('admit', Object.assign({}, d, { section: d.section || 'new' })));
     ADM.step = 1; ADM.d = {};
     toast('انضاف المريض'); await loadWard(true); location.hash = '#p/' + r.id;
@@ -1724,7 +1804,7 @@ function renderMeeting() {
           ${al.length ? `<div class="pills" style="margin-top:12px">${al.map(a => `<span class="pill ${a.c}" style="font-size:12.5px">${esc(a.t)}</span>`).join('')}</div>` : ''}
           <div class="mblks">${[['surg', 'SURGERIES', c[K.SURG]], ['labs', 'LABS', c[K.LABS]], ['img', 'IMAGING', c[K.IMAGING]], ['cul', 'CULTURE / ABX', c[K.CULTURE]], ['bx', 'BIOPSY', [c[K.BIOPSY], c[K.RESULT] ? 'Result: ' + c[K.RESULT] : ''].filter(x => String(x || '').trim()).join('\n')]]
             .map(([k, t, v]) => meetBlock(k, t, v)).join('')}</div>
-          <div class="ltr meetinfo" style="font-size:13px;margin-top:10px;line-height:1.7">${[['Meds', String(c[K.MEDS]).split('\n').map(s => s.replace(/^\s*-\s*/, '').trim()).filter(Boolean).join(' · ')], ['Other tx', c[K.OTHER]], ['Notes', c[K.NOTES]]]
+          <div class="ltr meetinfo" style="font-size:13px;margin-top:10px;line-height:1.7">${[['Meds', activeMeds(c[K.MEDS]).join(' · ')], ['Stopped / changed', String(c[K.MEDS] || '').split('\n').filter(x => /\((stopped|changed to)/i.test(x)).map(x => x.replace(/^\s*-\s*/, '').trim()).join(' · ')], ['Other tx', c[K.OTHER]], ['Notes', c[K.NOTES]]]
             .filter(x => String(x[1] || '').trim()).map(x => `<div style="margin-top:4px"><b>${x[0]}:</b> <span style="white-space:pre-line">${esc(String(x[1]).trim())}</span></div>`).join('')}</div>
         </div>
         <div>
@@ -1938,15 +2018,21 @@ function biopsySheet(b) {
   });
 }
 function biopsyAddSheet() {
-  modal(`<h2>إضافة Biopsy</h2><div class="mut" style="font-size:12.5px">لحالة مش مسجلة من البرنامج (مثلاً من العيادة الخارجية)</div>
-    ${field('الاسم', 'ba_n', { req: true })}<div class="two">${field('العمر', 'ba_a')}${field('الهوية', 'ba_id')}</div>
-    ${field('التشخيص', 'ba_dx', { ltr: true })}${field('الإجراء', 'ba_p', { ltr: true })}${field('العينة', 'ba_s', { ltr: true, req: true })}
-    ${field('تاريخ الإرسال', 'ba_d', { type: 'date', req: true, value: dmyToIso(todayStr()) })}
+  modal(`<h2>إضافة Biopsy</h2><div class="mut" style="font-size:12.5px">لمريض ما دخل القسم (مثلاً أخذنا العينة بالعيادة). بتنضاف على Pending Biopsy وبنتابع نتيجتها.</div>
+    <div class="lab">من وين؟</div><div class="chk" id="ba_src">${['العيادة', 'الطوارئ', 'عمليات اليوم الواحد', 'قسم آخر'].map((x, i) => `<button type="button" class="chip ar ${i === 0 ? 'on' : ''}" data-src="${x}">${x}</button>`).join('')}</div>
+    ${field('الاسم', 'ba_n', { req: true })}<div class="two">${field('العمر', 'ba_a', { mode: 'numeric' })}${field('الهوية', 'ba_id', { mode: 'numeric' })}</div>
+    ${field('الجوال', 'ba_m', { mode: 'tel', ph: 'عشان نبلغه بالنتيجة' })}
+    ${field('التشخيص', 'ba_dx', { ltr: true })}${field('الإجراء', 'ba_p', { ltr: true, ph: 'e.g. Punch biopsy in clinic' })}${field('العينة', 'ba_s', { ltr: true, req: true })}
+    <div class="two">${field('تاريخ الإرسال', 'ba_d', { type: 'date', req: true, value: dmyToIso(todayStr()) })}${docPicker('مين أخذها', 'ba_by', { value: S.me ? S.me.name : '' })}</div>
     <div class="foot"><button class="btn b-pri" style="width:100%" id="ba_save">حفظ</button></div>`, () => {
+    let src = 'العيادة';
+    document.querySelectorAll('#ba_src [data-src]').forEach(b => b.onclick = () => { src = b.dataset.src; document.querySelectorAll('#ba_src [data-src]').forEach(x => x.classList.toggle('on', x === b)); });
     $('#ba_save').onclick = async e => {
       if (!needAll([['ba_n', 'الاسم'], ['ba_s', 'العينة'], ['ba_d', 'التاريخ']])) return;
-      await run(e.currentTarget, () => api('biopsyAdd', { name: val('ba_n'), age: val('ba_a'), nid: val('ba_id'), dx: val('ba_dx'), proc: val('ba_p'), specimen: val('ba_s'), sent: isoToDmy(val('ba_d')) }));
-      closeModal(); toast('انضافت'); viewBiopsy();
+      if (val('ba_id') && !nidOk(val('ba_id'))) { toast('رقم الهوية لازم يكون 9 أرقام', true); return; }
+      if (val('ba_m') && !mobileOk(val('ba_m'))) { toast('رقم الجوال لازم يكون 10 أرقام', true); return; }
+      await run(e.currentTarget, () => api('biopsyAdd', { name: val('ba_n'), age: val('ba_a'), nid: val('ba_id'), mobile: val('ba_m'), dx: val('ba_dx'), proc: val('ba_p'), specimen: val('ba_s'), sent: isoToDmy(val('ba_d')), source: src, by: val('ba_by') }));
+      closeModal(); toast('انضافت على Pending Biopsy'); viewBiopsy();
     };
   });
 }

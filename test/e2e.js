@@ -29,7 +29,7 @@ const BASE = 'http://localhost:8787/';
     await p.goto(BASE + '#admit'); await p.waitForSelector('#a_name');
     await p.fill('#a_name', tag === 'm' ? 'مريض تجربة' : 'مريضة تجربة تانية'); await p.click('#a_next'); await p.waitForTimeout(300); await shot('admit-missing');
     await p.fill('#a_age', '30'); await p.fill('#a_ward', 'جراحة رجال'); await p.fill('#a_nid', tag === 'm' ? '400123456' : '400123457'); await p.fill('#a_mobile', '0599123456'); await p.click('#a_next'); await p.waitForSelector('#a_dx_q'); await shot('admit-2');
-    await p.fill('#a_dx_q', 'epistax'); await p.click('.dxopt >> nth=0'); await p.selectOption('[data-side="0"]', 'Rt'); await shot('admit-dx'); await p.fill('#a_meds', 'Tranexamic acid'); await p.fill('#a_plan', 'Nasal packing'); await p.click('#a_next'); await p.waitForSelector('.fieldtbl'); await shot('admit-3');
+    await p.fill('#a_dx_q', 'epistax'); await p.click('.dxopt >> nth=0'); await p.selectOption('[data-side="0"]', 'Rt'); await shot('admit-dx'); await p.fill('#a_hx', '30 y/o M, Rt epistaxis since morning.'); await p.fill('#a_exam', 'O/E: Rt anterior bleeding, vitally stable.'); await p.fill('#a_labs', 'Hb 12'); await p.click('#a_next'); await p.waitForSelector('#a_meds'); await shot('admit-mgmt'); await p.fill('#a_meds', 'Tranexamic acid'); await p.fill('#a_plan', 'Nasal packing'); await p.click('#a_next'); await p.waitForSelector('.fieldtbl'); await shot('admit-3');
     await p.click('#a_next'); await p.waitForSelector('.phead'); await shot('admit-saved');
     // surgery case discharge -> needs operation
     await p.goto(BASE + '#ward'); await p.waitForSelector('.pc');
