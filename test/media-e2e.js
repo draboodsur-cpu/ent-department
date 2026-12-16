@@ -1,0 +1,22 @@
+const { chromium } = require('playwright'); const fs = require('fs');
+const code = fs.readFileSync(__dirname + '/.admin-code', 'utf8');
+const img = process.argv[2] || '/tmp/t.jpg', vid = process.argv[3] || '/tmp/t.mp4';
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('http://localhost:8787/gas'); await p.fill('#code', code); await p.click('button.b-pri'); await p.waitForSelector('.pc');
+  const pid = await p.evaluate(() => __ENT.S.ward.patients[0].id);
+  await p.goto('http://localhost:8787/gas#p/' + pid + '/img'); await p.waitForSelector('#imgIn', { state: 'attached' });
+  const acc = await p.getAttribute('#imgIn', 'accept'), cap = await p.getAttribute('#imgIn', 'capture');
+  await p.setInputFiles('#imgIn', img); await p.waitForSelector('#up_save'); await p.waitForSelector('#up_prev img');
+  await p.click('#up_save'); await p.waitForTimeout(1500);
+  await p.waitForSelector('#imgIn', { state: 'attached' });
+  await p.setInputFiles('#imgIn', vid); await p.waitForSelector('#up_prev video');
+  await p.click('[data-k="Endoscopy"]'); await p.click('#up_save'); await p.waitForTimeout(2500);
+  const ims = await p.evaluate(id => __ENT.S.ward.patients.find(x => x.id === id).images.map(i => i.kind), pid);
+  await p.waitForSelector('[data-vid]'); await p.click('[data-vid]'); await p.waitForSelector('.lightbox video', { timeout: 15000 });
+  const playable = await p.evaluate(() => new Promise(r => { const v = document.querySelector('.lightbox video'); if (v.readyState >= 1) r(true); v.onloadedmetadata = () => r(true); v.onerror = () => r(false); setTimeout(() => r(v.readyState >= 1), 5000); }));
+  const ok = acc === 'image/*,video/*' && cap === null && ims.includes('video') && playable;
+  console.log(ok ? 'MEDIA OK' : 'MEDIA FAILED ' + JSON.stringify({ acc, cap, ims, playable }));
+  await b.close(); console.log(errs.join('\n') || 'no page errors');
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

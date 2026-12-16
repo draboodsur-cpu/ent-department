@@ -134,7 +134,19 @@ t('biopsy result recorded and copied to DB', () => {
 
 // images
 const im = call('uploadImage', { patient: a2.id, data: 'data:image/jpeg;base64,' + Buffer.from('hello').toString('base64'), caption: 'CT' });
-t('image upload + fetch', () => assert(call('image', { id: im.id }).data.endsWith(Buffer.from('hello').toString('base64'))));
+
+{
+  const big = Buffer.alloc(7 * 1024 * 1024 + 123, 7); big[0] = 1; big[big.length - 1] = 9;
+  const CH = 3 * 1024 * 1024, parts = Math.ceil(big.length / CH);
+  for (let i = 0; i < parts; i++) call('uploadPart', { uid: 'vidtest01', i, data: big.slice(i * CH, (i + 1) * CH).toString('base64') });
+  const v = call('uploadImage', { patient: a2.id, uid: 'vidtest01', parts, mime: 'video/mp4', caption: 'Endoscopy' });
+  t('video upload in parts is joined and stored as video', () => assert(v.video && v.id));
+  const p0 = call('image', { id: v.id, part: 0 });
+  t('video comes back in parts', () => { assert.equal(p0.parts, 3); assert.equal(p0.mime, 'video/mp4'); });
+  const back = Buffer.concat([0, 1, 2].map(k => Buffer.from(call('image', { id: v.id, part: k }).data, 'base64')));
+  t('video bytes intact', () => { assert.equal(back.length, big.length); assert.equal(back[0], 1); assert.equal(back[back.length - 1], 9); });
+  t('upload refuses a missing part', () => assert.match(g.call('uploadImage', { patient: a2.id, uid: 'nopartsxx', parts: 2, mime: 'video/mp4' }, T).error, /ما كمل/));
+}t('image upload + fetch', () => assert(call('image', { id: im.id }).data.endsWith(Buffer.from('hello').toString('base64'))));
 
 // database, lists, tasks, users
 const DBD = call('database');
@@ -232,6 +244,8 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   const now = k0().split(/\n\s*\n/)[0];
   call('noteEdit', { id: pid, index: 0, old: now, text: 'Date removed by mistake.' });
   t('note edit keeps the date', () => assert(k0().startsWith('12/12/2026  Date removed by mistake.')));
+  call('note', { id: pid, date: '10/12/2026', text: 'Late note for an older day.' });
+  t('a late note goes in its date place, not on top', () => { const ns = k0().split(/\n\s*\n/); assert(ns[0].startsWith('12/12/2026')); assert(ns.some(n => n.startsWith('10/12/2026  Late note'))); });
 }
 
 {

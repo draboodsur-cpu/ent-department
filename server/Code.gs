@@ -197,6 +197,7 @@ var API = {
   biopsyResult: function (d, u) { return locked_(function () { return biopsyResult_(d, u); }); },
   biopsyAdd: function (d, u) { return locked_(function () { return biopsyAdd_(d, u); }); },
   dbEdit: function (d, u) { return locked_(function () { return dbEdit_(d, u); }); },
+  uploadPart: function (d, u) { return uploadPart_(d, u); },
   uploadImage: function (d, u) { return locked_(function () { return uploadImage_(d, u); }); },
   image: function (d, u) { return image_(d); },
   deleteImage: function (d, u) { return locked_(function () { return deleteImage_(d, u); }); },
@@ -579,14 +580,23 @@ function note_(d, u) {
   var old = cell.getDisplayValue();
   var text = longDate_(date) + '  ' + String(d.text).trim();
   if (d.by) text += ' (' + d.by + ')';
-  setProgressRich_(cell, text, old);
+  // a late note (date older than the newest one) goes in its date place, so the newest date stays on top
+  var nd = parseDate_(date), notes = old.split(/\n\s*\n/).map(function (x) { return x.trim(); }).filter(String);
+  var dOf = function (n) { var mm = n.match(/^(\d{1,2}\/\d{1,2}\/\d{4})/); return mm ? parseDate_(mm[1]) : null; };
+  var top = notes.length ? dOf(notes[0]) : null;
+  if (nd && top && top > nd) {
+    var pos = notes.length;
+    for (var q = 0; q < notes.length; q++) { var dq = dOf(notes[q]); if (dq && dq < nd) { pos = q; break; } }
+    notes.splice(pos, 0, text);
+    setProgressRich_(cell, notes[0], notes.slice(1).join('\n\n'));
+  } else setProgressRich_(cell, text, old);
   if (d.planUpdate) appendPlan_(f.sh.getRange(f.row, C.PLAN), shortDate_(date) + ': ' + d.planUpdate.trim());
   if (d.labs) appendLine_(f.sh.getRange(f.row, C.LABS), shortDate_(date) + ': ' + d.labs.trim());
   if (d.culture) appendLine_(f.sh.getRange(f.row, C.CULTURE), shortDate_(date) + ': ' + d.culture.trim());
   if (d.imaging) appendLine_(f.sh.getRange(f.row, C.IMAGING), shortDate_(date) + ': ' + d.imaging.trim());
   var m = metaGet_(d.id);
   if (d.cultureSent) { m.cultureSent = date; }
-  m.lastNote = date;
+  if (!m.lastNote || !parseDate_(m.lastNote) || (nd && parseDate_(m.lastNote) < nd)) m.lastNote = date;
   metaSet_(d.id, m);
   try { rememberDoctors_([d.by], u); } catch (e) {}
   log_(u, 'note', f.name, text.slice(0, 120));
@@ -1530,23 +1540,59 @@ function folder_() {
   return f;
 }
 
+var MEDIA_CHUNK_ = 3 * 1024 * 1024;
+var MEDIA_MAX_ = 50 * 1024 * 1024;
+var MEDIA_EXT_ = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp', 'video/x-matroska': 'mkv' };
+
+// Big files (videos) arrive in parts; each part is kept as a temporary Drive file until the last call.
+function uploadPart_(d, u) {
+  var uid = String(d.uid || '');
+  if (!/^[a-z0-9]{6,30}$/.test(uid)) throw new Error('رفع غير صالح');
+  var i = Number(d.i);
+  if (!(i >= 0 && i < Math.ceil(MEDIA_MAX_ / MEDIA_CHUNK_) + 1)) throw new Error('الملف كبير كثير');
+  var bytes = Utilities.base64Decode(String(d.data || '').replace(/^data:[^,]+,/, ''));
+  if (bytes.length > MEDIA_CHUNK_ + 1024) throw new Error('جزء كبير كثير');
+  var f = folder_().createFile(Utilities.newBlob(bytes, 'application/octet-stream', '__part-' + uid + '-' + i));
+  CacheService.getScriptCache().put('up_' + uid + '_' + i, f.getId(), 21600);
+  return { i: i };
+}
+
 function uploadImage_(d, u) {
-  req_(d.data, 'الصورة');
-  var bytes = Utilities.base64Decode(String(d.data).replace(/^data:[^,]+,/, ''));
-  if (bytes.length > 6 * 1024 * 1024) throw new Error('الصورة كبيرة كثير');
-  var blob = Utilities.newBlob(bytes, d.mime || 'image/jpeg', (d.patient || 'img') + '-' + Date.now() + '.jpg');
+  var mime = String(d.mime || 'image/jpeg').toLowerCase();
+  var isVideo = /^video\//.test(mime);
+  var bytes;
+  if (d.uid) {
+    var n = Number(d.parts), cache = CacheService.getScriptCache(), all = [], ids = [];
+    if (!(n >= 1 && n <= Math.ceil(MEDIA_MAX_ / MEDIA_CHUNK_) + 1)) throw new Error('الملف كبير كثير');
+    for (var i = 0; i < n; i++) {
+      var id0 = cache.get('up_' + d.uid + '_' + i);
+      if (!id0) throw new Error('الرفع ما كمل. جرب كمان مرة.');
+      ids.push(id0);
+    }
+    ids.forEach(function (fid) { all = all.concat(DriveApp.getFileById(fid).getBlob().getBytes()); });
+    ids.forEach(function (fid, k) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} cache.remove('up_' + d.uid + '_' + k); });
+    bytes = all;
+  } else {
+    req_(d.data, 'الصورة');
+    bytes = Utilities.base64Decode(String(d.data).replace(/^data:[^,]+,/, ''));
+  }
+  if (bytes.length > (isVideo ? MEDIA_MAX_ : 8 * 1024 * 1024)) throw new Error(isVideo ? 'الفيديو أكبر من 50 ميغا. قصّه وجرب كمان مرة.' : 'الصورة كبيرة كثير');
+  var ext = MEDIA_EXT_[mime] || (isVideo ? 'mp4' : 'jpg');
+  var blob = Utilities.newBlob(bytes, mime, (d.patient || 'img') + '-' + Date.now() + '.' + ext);
   var file = folder_().createFile(blob);
-  var id = 'i' + Date.now().toString(36);
-  sheet_(CFG.IMAGES).appendRow([id, d.patient || '', file.getId(), d.caption || '', today_(), u.name, d.kind || 'image']);
-  log_(u, 'image', d.patientName || d.patient, d.caption || d.kind || '');
-  return { id: id };
+  var id = 'i' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+  sheet_(CFG.IMAGES).appendRow([id, d.patient || '', file.getId(), d.caption || '', today_(), u.name, isVideo ? 'video' : (d.kind || 'image')]);
+  log_(u, isVideo ? 'video' : 'image', d.patientName || d.patient, d.caption || d.kind || '');
+  return { id: id, video: isVideo };
 }
 
 function image_(d) {
   var r = rows_(CFG.IMAGES).filter(function (x) { return x.id === d.id; })[0];
   if (!r) throw new Error('image not found');
   var blob = DriveApp.getFileById(r.fileId).getBlob();
-  return { data: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+  if (d.part === undefined || d.part === null) return { data: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+  var bytes = blob.getBytes(), parts = Math.max(1, Math.ceil(bytes.length / MEDIA_CHUNK_)), k = Number(d.part);
+  return { mime: blob.getContentType(), parts: parts, data: Utilities.base64Encode(bytes.slice(k * MEDIA_CHUNK_, (k + 1) * MEDIA_CHUNK_)) };
 }
 
 function deleteImage_(d, u) {

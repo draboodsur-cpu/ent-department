@@ -219,7 +219,7 @@ function alertsOf(p) {
   }
   // no daily note
   if (g === 'dept' || g === 'shared' || g === 'trach' || g === 'done') {
-    const last = notesOf(c[K.PROGRESS])[0]; const nd = last ? firstDateIn(last) : null; const doa = pd(c[K.DOA]);
+    const nd = lastNoteDate(p); const doa = pd(c[K.DOA]);
     if (nd && daysBetween(nd, t) >= 2) out.push({ c: 'p-red', t: 'ما في ملاحظة من ' + daysBetween(nd, t) + ' أيام', k: 'note' });
     else if (!nd && doa && daysBetween(doa, t) >= 1) out.push({ c: 'p-red', t: 'ما في ولا ملاحظة يومية', k: 'note' });
   }
@@ -254,7 +254,8 @@ function alertsOf(p) {
 /* What must be done TODAY for each patient (Dr. Abood 16/12: nothing may be left un-updated). Each item has
    its own buttons, so the resident answers it in one tap: operation done / postponed / patient did not come,
    discharged after the operation, today's note. */
-function lastNoteDate(p) { const n = notesOf(p.cells[K.PROGRESS])[0]; return n ? firstDateIn(n) : null; }
+// newest date among all notes: a note typed with a wrong (older) date on top must not hide a newer one
+function lastNoteDate(p) { let best = null; notesOf(p.cells[K.PROGRESS]).forEach(n => { const m = n.match(/^\d{1,2}\/\d{1,2}\/\d{4}/); const d = m ? pd(m[0]) : null; if (d && (!best || d > best)) best = d; }); return best; }
 function dutiesOf(p) {
   const t = today(), out = [], now = new Date(), g = groupOf(p), c = p.cells;
   const noteToday = (() => { const d = lastNoteDate(p); return d && daysBetween(d, t) === 0; })();
@@ -499,7 +500,7 @@ async function viewPatient(id, tab) {
       return `<div class="card blk"><div class="h">${h}</div><div class="note ltr">${esc(v || '—')}</div></div>`;
     }).join('') + `<button class="btn b-ghost" style="width:100%;margin-top:10px" id="addInv">＋ إضافة Labs / Imaging / Culture</button>`;
   } else if (tab === 'img') {
-    body = `<div class="card blk"><div class="thumbs" id="thumbs">${p.images.map(im => thumbHtml(im)).join('')}<label class="thumb add">＋<input type="file" accept="image/*" capture="environment" id="imgIn" hidden></label></div></div>`;
+    body = `<div class="card blk"><div class="thumbs" id="thumbs">${p.images.map(im => thumbHtml(im)).join('')}<label class="thumb add">＋<input type="file" accept="image/*,video/*" id="imgIn" hidden></label></div></div>`;
   } else if (tab === 'ops') {
     const ops = (p.meta.ops || []);
     body = `<div class="card blk"><div class="h">SURGERIES (من الشيت)</div><div class="note ltr">${esc(c[K.SURG] || '—')}</div></div>` +
@@ -664,6 +665,10 @@ function noteSheet(p) {
     $('#n_save').onclick = async e => {
       if (!needAll([['n_date', 'التاريخ إجباري'], ['n_text', 'اكتب الملاحظة']])) return;
       if (val('n_text') === pre.trim()) { needAll([['n_text_x', '']]); $('#n_text_e').textContent = 'كمّل الملاحظة'; $('#n_text_e').classList.remove('hide'); return; }
+      if (isoToDmy(val('n_date')) !== todayStr() && !e.currentTarget.dataset.okDate) {
+        e.currentTarget.dataset.okDate = '1';
+        toast('انتبه: تاريخ الملاحظة ' + isoToDmy(val('n_date')) + ' مش تاريخ اليوم. إذا متأكد اضغط حفظ كمان مرة.', true); return;
+      }
       await run(e.currentTarget, () => api('note', { id: p.id, date: isoToDmy(val('n_date')), text: val('n_text'), planUpdate: val('n_plan'), labs: val('n_labs'), culture: val('n_cul'), cultureSent: /sent/i.test(val('n_cul')), by: val('n_by') }));
       afterSave('انحفظت الملاحظة', p.id);
     };
@@ -1220,7 +1225,19 @@ async function waitlistPicker() {
 }
 
 /* ----------------------------------------------------------------- images */
-function thumbHtml(im) { return `<div class="thumb" data-img="${im.id}"><img alt="" data-src="${im.id}"><span>${esc(im.caption || im.kind || '')}${im.date ? ' · ' + esc(String(im.date).split('/').slice(0, 2).join('/')) : ''}</span></div>`; }
+function thumbHtml(im) {
+  if (im.kind === 'video') return `<div class="thumb vid" data-vid="${im.id}"><div class="play">▶</div><span>${esc(im.caption || 'Video')}${im.date ? ' · ' + esc(String(im.date).split('/').slice(0, 2).join('/')) : ''}</span></div>`;
+  return `<div class="thumb" data-img="${im.id}"><img alt="" data-src="${im.id}"><span>${esc(im.caption || im.kind || '')}${im.date ? ' · ' + esc(String(im.date).split('/').slice(0, 2).join('/')) : ''}</span></div>`;
+}
+async function loadVideo(id, onProg) {
+  if (S.imgCache[id]) return S.imgCache[id];
+  const first = await api('image', { id, part: 0 });
+  const chunks = [first.data];
+  for (let k = 1; k < first.parts; k++) { onProg && onProg(k / first.parts); chunks.push((await api('image', { id, part: k })).data); }
+  const bufs = chunks.map(b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; });
+  const url = URL.createObjectURL(new Blob(bufs, { type: first.mime || 'video/mp4' }));
+  S.imgCache[id] = url; return url;
+}
 async function loadImg(id) {
   if (S.imgCache[id]) return S.imgCache[id];
   const r = await api('image', { id }); S.imgCache[id] = r.data; return r.data;
@@ -1232,6 +1249,28 @@ function bindThumbs(root) {
     const lb = document.createElement('div'); lb.className = 'lightbox'; lb.innerHTML = `<img src="${src}"><div class="cap">${esc(el.querySelector('span') ? el.querySelector('span').textContent : '')} · اضغط للإغلاق</div>`;
     lb.onclick = () => lb.remove(); document.body.appendChild(lb);
   });
+  (root || document).querySelectorAll('[data-vid]').forEach(el => el.onclick = async () => {
+    const lb = document.createElement('div'); lb.className = 'lightbox';
+    lb.innerHTML = `<div class="spin"></div><div class="cap" id="vprog">بيحمّل الفيديو…</div>`;
+    document.body.appendChild(lb);
+    lb.onclick = e => { if (e.target === lb) { const v = lb.querySelector('video'); if (v) v.pause(); lb.remove(); } };
+    try {
+      const url = await loadVideo(el.dataset.vid, f => { const c = lb.querySelector('#vprog'); if (c) c.textContent = 'بيحمّل الفيديو… ' + Math.round(f * 100) + '%'; });
+      lb.innerHTML = `<video src="${url}" controls autoplay playsinline style="max-width:96vw;max-height:84vh"></video><div class="cap">${esc(el.querySelector('span') ? el.querySelector('span').textContent : '')} · اضغط برا الفيديو للإغلاق</div>`;
+    } catch (e) { lb.innerHTML = `<div class="cap">ما قدرت أفتح الفيديو: ${esc(e.message)}</div>`; }
+  });
+}
+function b64OfBuf(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+async function uploadVideo(file, onProg) {
+  const CH = 3 * 1024 * 1024, parts = Math.ceil(file.size / CH), uid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  for (let i = 0; i < parts; i++) {
+    onProg(i / parts);
+    const buf = await file.slice(i * CH, (i + 1) * CH).arrayBuffer();
+    let tries = 0;
+    for (;;) { try { await api('uploadPart', { uid, i, data: b64OfBuf(buf) }); break; } catch (e) { if (++tries >= 3) throw e; await new Promise(r => setTimeout(r, 1500)); } }
+  }
+  onProg(1);
+  return { uid, parts };
 }
 function compress(file) {
   return new Promise((res, rej) => {
@@ -1242,17 +1281,31 @@ function compress(file) {
 }
 function uploadFlow(file, p, done, kind) {
   if (!file) return;
-  modal(`<h2>${ICON.cam} إضافة صورة</h2><div id="up_prev" style="margin-top:10px;border-radius:14px;overflow:hidden;background:#0f172a;text-align:center"><div class="spin"></div></div>
-    <div class="lab">نوع الصورة</div><div class="chk" id="up_k">${['CT', 'MRI', 'X-ray', 'Endoscopy', 'Laryngoscopy', 'Clinical photo', 'Intra-op', 'Biopsy result', 'Other'].map(x => `<button type="button" class="chip" data-k="${x}">${x}</button>`).join('')}</div>
-    ${field('وصف (اختياري)', 'up_cap', { ltr: true, ph: 'e.g. CT sinus coronal' })}
-    <div class="foot"><button class="btn b-pri" style="width:100%" id="up_save">رفع الصورة</button></div>`, async () => {
+  const isVid = /^video\//.test(file.type) || /\.(mp4|mov|webm|3gp|mkv)$/i.test(file.name || '');
+  if (!isVid && !/^image\//.test(file.type) && !/\.(jpe?g|png|webp|heic|gif|bmp)$/i.test(file.name || '')) { toast('اختار صورة أو فيديو', true); return; }
+  if (isVid && file.size > 50 * 1024 * 1024) { toast('الفيديو أكبر من 50 ميغا. قصّه وجرب كمان مرة.', true); return; }
+  const what = isVid ? 'الفيديو' : 'الصورة';
+  modal(`<h2>${ICON.cam} إضافة ${isVid ? 'فيديو' : 'صورة'}</h2><div id="up_prev" style="margin-top:10px;border-radius:14px;overflow:hidden;background:#0f172a;text-align:center"><div class="spin"></div></div>
+    ${isVid ? `<div class="mut" style="font-size:12px;margin-top:6px">${(file.size / 1048576).toFixed(1)} ميغا</div>` : ''}
+    <div class="lab">النوع</div><div class="chk" id="up_k">${['CT', 'MRI', 'X-ray', 'Endoscopy', 'Laryngoscopy', 'Clinical photo', 'Intra-op', 'Biopsy result', 'Other'].map(x => `<button type="button" class="chip" data-k="${x}">${x}</button>`).join('')}</div>
+    ${field('وصف (اختياري)', 'up_cap', { ltr: true, ph: isVid ? 'e.g. Flexible laryngoscopy' : 'e.g. CT sinus coronal' })}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="up_save">رفع ${what}</button></div>`, async () => {
     let data = null, k = kind || '';
     document.querySelectorAll('#up_k [data-k]').forEach(b => { if (b.dataset.k === k) b.classList.add('on'); b.onclick = () => { k = b.dataset.k; document.querySelectorAll('#up_k [data-k]').forEach(x => x.classList.toggle('on', x === b)); }; });
-    try { data = await compress(file); $('#up_prev').innerHTML = `<img src="${data}" style="max-width:100%;max-height:300px">`; } catch (e) { $('#up_prev').innerHTML = '<div class="empty" style="color:#fff">ما قدرت أقرأ الصورة</div>'; }
+    if (isVid) { $('#up_prev').innerHTML = `<video src="${URL.createObjectURL(file)}" controls playsinline style="max-width:100%;max-height:300px"></video>`; data = true; }
+    else { try { data = await compress(file); $('#up_prev').innerHTML = `<img src="${data}" style="max-width:100%;max-height:300px">`; } catch (e) { $('#up_prev').innerHTML = '<div class="empty" style="color:#fff">ما قدرت أقرأ الصورة</div>'; } }
     $('#up_save').onclick = async e => {
       if (!data) return;
-      const r = await run(e.currentTarget, () => api('uploadImage', { patient: p.id || p.key, patientName: p.cells ? p.cells[0] : (p.c ? p.c[0] : ''), data, caption: [k, val('up_cap')].filter(Boolean).join(': '), kind: k }));
-      S.imgCache[r.id] = data; closeModal(); toast('انرفعت الصورة');
+      const btn = e.currentTarget, base = { patient: p.id || p.key, patientName: p.cells ? p.cells[0] : (p.c ? p.c[0] : ''), caption: [k, val('up_cap')].filter(Boolean).join(': '), kind: k };
+      const r = await run(btn, async () => {
+        if (!isVid) return api('uploadImage', Object.assign(base, { data }));
+        const up = await uploadVideo(file, f => { btn.textContent = 'بيرفع ' + Math.round(f * 100) + '%'; });
+        btn.textContent = 'بيحفظ…';
+        return api('uploadImage', Object.assign(base, up, { mime: file.type || 'video/mp4' }));
+      });
+      if (!r) return;
+      if (!isVid) S.imgCache[r.id] = data;
+      closeModal(); toast(isVid ? 'انرفع الفيديو' : 'انرفعت الصورة');
       if (S.ward && p.cells) await loadWard(true);
       done && done(r);
     };
@@ -1308,9 +1361,9 @@ function renderMeeting() {
             .filter(x => String(x[1] || '').trim()).map(x => `<div style="margin-top:4px"><b>${x[0]}:</b> <span style="white-space:pre-line">${esc(String(x[1]).trim())}</span></div>`).join('')}</div>
         </div>
         <div>
-          <div class="row" style="justify-content:space-between;margin-top:14px"><span class="mut" style="font-size:11.5px;font-weight:700">الصور (${imgs.length})</span><label class="btn sm b-soft" style="height:32px">＋ إضافة صورة<input type="file" accept="image/*" capture="environment" id="m_img" hidden></label></div>
-          ${imgs.length ? `<div class="bigimg" data-img="${imgs[0].id}" style="margin-top:8px"><img data-src="${imgs[0].id}" alt=""><span class="pill" style="position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.6);color:#fff">${esc(imgs[0].caption || '')}</span></div>
-            <div class="thumbs" style="margin-top:8px">${imgs.slice(1).map(thumbHtml).join('')}</div>` : `<div class="empty" style="border:1.5px dashed #cbd5e1;border-radius:14px;margin-top:8px">ما في صور. أضف CT أو Endoscopy من الزر.</div>`}
+          <div class="row" style="justify-content:space-between;margin-top:14px"><span class="mut" style="font-size:11.5px;font-weight:700">الصور والفيديو (${imgs.length})</span><label class="btn sm b-soft" style="height:32px">＋ إضافة صورة<input type="file" accept="image/*,video/*" id="m_img" hidden></label></div>
+          ${imgs.length ? `<div class="bigimg ${imgs[0].kind === 'video' ? 'vid' : ''}" ${imgs[0].kind === 'video' ? `data-vid="${imgs[0].id}"` : `data-img="${imgs[0].id}"`} style="margin-top:8px">${imgs[0].kind === 'video' ? '<div class="play">▶</div>' : `<img data-src="${imgs[0].id}" alt="">`}<span class="pill" style="position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.6);color:#fff">${esc(imgs[0].caption || '')}</span></div>
+            <div class="thumbs" style="margin-top:8px">${imgs.slice(1).map(thumbHtml).join('')}</div>` : `<div class="empty" style="border:1.5px dashed #cbd5e1;border-radius:14px;margin-top:8px">ما في صور. أضف CT أو Endoscopy (صورة أو فيديو) من الزر.</div>`}
         </div>
       </div>
       <div class="row wrap" style="margin-top:18px;gap:8px"><button class="btn sm b-ghost" id="m_dec">✎ قرار الاجتماع</button><button class="btn sm b-ghost" id="m_task">☑ مهمة لمقيم</button><button class="btn sm b-ghost" id="m_note">ملاحظة</button><a class="btn sm b-ghost" href="#p/${p.id}">فتح الملف</a></div>
@@ -1500,7 +1553,7 @@ function biopsySheet(b) {
     ${b.image ? `<div class="thumbs" style="margin-top:10px">${thumbHtml({ id: b.image, caption: 'Biopsy result' })}</div>` : ''}
     <div class="lab" style="margin-top:16px">${done ? 'تعديل النتيجة' : 'تسجيل النتيجة'}</div>
     ${field('النتيجة (Histopathology)', 'br_t', { type: 'textarea', ltr: true, rows: 3, value: done ? b.result : '', ph: 'e.g. Squamous cell carcinoma, moderately differentiated' })}
-    <div class="two">${field('تاريخ النتيجة', 'br_d', { type: 'date', value: dmyToIso(b.rdate || todayStr()) })}<div><div class="lab">صورة النتيجة</div><label class="btn b-ghost" style="width:100%">${ICON.cam} صورة<input type="file" accept="image/*" capture="environment" id="br_img" hidden></label></div></div>
+    <div class="two">${field('تاريخ النتيجة', 'br_d', { type: 'date', value: dmyToIso(b.rdate || todayStr()) })}<div><div class="lab">صورة النتيجة</div><label class="btn b-ghost" style="width:100%">${ICON.cam} صورة<input type="file" accept="image/*" id="br_img" hidden></label></div></div>
     <div id="br_prev" class="mut" style="font-size:12px;margin-top:6px"></div>
     <div class="foot"><button class="btn b-grn" style="width:100%" id="br_s">حفظ النتيجة ونقلها لـ Biopsy Results</button></div>`, () => {
     bindThumbs($('#ov'));
@@ -1645,7 +1698,7 @@ function dbSheet(r) {
     <div class="two">${field('التصنيف', 'dbc', { value: c[DB.CATEGORY], list: 'cats' })}${field('Outcome', 'dbo', { value: c[DB.OUTCOME], list: 'outs' })}</div>
     <datalist id="cats">${categories().map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="outs">${OUTCOMES.map(o => `<option value="${o.v}">`).join('')}</datalist>
     <button class="btn sm b-pri" style="margin-top:8px" id="dbsave">حفظ التصنيف</button>
-    <div class="thumbs" style="margin-top:12px">${r.images.map(thumbHtml).join('')}<label class="thumb add">＋<input type="file" accept="image/*" id="dbimg" hidden></label></div>
+    <div class="thumbs" style="margin-top:12px">${r.images.map(thumbHtml).join('')}<label class="thumb add">＋<input type="file" accept="image/*,video/*" id="dbimg" hidden></label></div>
     <div class="card blk"><table class="fieldtbl">${DB_LABELS.map((l, i) => c[i] && i !== DB.APPID ? `<tr><td>${l}</td><td class="v">${esc(c[i])}</td></tr>` : '').join('')}</table></div>`, () => {
     bindThumbs($('#ov'));
     let xo = OUTCOMES.find(o => String(c[DB.OUTCOME]).startsWith(o.v)); xo = xo ? xo.v : '';
