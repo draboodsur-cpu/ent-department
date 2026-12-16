@@ -341,7 +341,7 @@ function ward_() {
   return {
     now: now_(), today: today_(), meetingEnd: CFG.MEETING_END, meetingDays: CFG.MEETING_DAYS,
     layout: data.rows.filter(function (x) { return x.type !== 'patient'; }),
-    patients: patients, tasks: tasks, doctors: doctors_()
+    patients: patients, tasks: tasks, doctors: doctors_(), wafdSurgeon: CFG.WAFD_SURGEON
   };
 }
 

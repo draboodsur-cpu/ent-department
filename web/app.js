@@ -693,6 +693,7 @@ function taskSheet(p) {
 /* ---------------------------------------------------------- operation */
 function opFields(p, prefix) {
   const sd = scheduledOpDate(p);
+  const wsur = (S.ward && S.ward.wafdSurgeon) || '', wafd = p.section === 'wafd' && !!wsur;
   return `<div class="lab">شو العمليات اللي انعملت؟<span class="req">*</span></div>
     <div class="search">${ICON.search}<input class="inp ltr" id="${prefix}_q" placeholder="Search procedure / اكتب عملية مش بالقائمة"></div>
     <div id="${prefix}_sel" class="chk" style="margin-top:8px"></div>
@@ -701,7 +702,9 @@ function opFields(p, prefix) {
       ${(window.ENT_PROC_ALL || []).map(([g, l]) => `<div class="mut" style="font-size:11px;font-weight:700;margin:8px 2px 4px">ICD-9 · ${esc(g)}</div><div class="chk">${l.map(([cd, n]) => `<button type="button" class="chip ltr" data-proc="${esc(n + ' (ICD-9 ' + cd + ')')}">${esc(n)} <small class="mut">${esc(cd)}</small></button>`).join('')}</div>`).join('')}</div>
     <div class="errt hide" id="${prefix}_procs_e">اختار عملية وحدة على الأقل</div>
     <div class="two">${field('تاريخ العملية', prefix + '_date', { type: 'date', value: dmyToIso(sd && sd <= today() ? fmt(sd) : todayStr()), req: true })}${field('التخدير', prefix + '_an', { type: 'select', options: [['GA', 'GA'], ['LA', 'LA'], ['Sedation', 'Sedation'], ['', '—']], value: 'GA' })}</div>
-    <div class="two">${docPicker('الجراح', prefix + '_sur', { req: true })}${docPicker('المساعد', prefix + '_as')}</div>
+    ${wafd ? `<div class="banner amb" style="font-size:12.5px;margin-top:10px">حالة وفد: الجراح ${esc(wsur)}. أسماء دكاترة القسم اللي ساعدوا بتنكتب كمساعدين.</div>` : ''}
+    ${docPicker('الجراح', prefix + '_sur', { req: true, value: wafd ? wsur : '' })}
+    <div class="two">${docPicker('المساعد', prefix + '_as')}${docPicker('مساعد تاني (اختياري)', prefix + '_as2')}</div>
     ${field('Findings / ملاحظات (اختياري)', prefix + '_find', { type: 'textarea', ltr: true, rows: 3 })}
     <div class="lab">انعمل Biopsy / أخذت عينة للـ Histopathology؟<span class="req">*</span></div>${yn(prefix + '_bx')}
     <div id="${prefix}_bxw" class="hide">${field('العينة (Specimen)', prefix + '_spec', { ltr: true, req: true, ph: 'e.g. Rt VC lesion' })}</div>
@@ -749,7 +752,7 @@ function bindOpFields(prefix) {
     const b = ynVal(prefix + '_bx'); $('#' + prefix + '_bx_e').textContent = 'جاوب: انعمل Biopsy ولا لا؟'; $('#' + prefix + '_bx_e').classList.toggle('hide', b !== null);
     const ok3 = !b || needAll([[prefix + '_spec', 'اكتب العينة']]);
     if (!ok1 || !sel.size || b === null || !ok3) return null;
-    return { procedures: [...sel], date: isoToDmy(val(prefix + '_date')), anesthesia: val(prefix + '_an'), surgeon: val(prefix + '_sur'), assistant: val(prefix + '_as'), findings: val(prefix + '_find'), biopsy: b, specimen: val(prefix + '_spec') };
+    return { procedures: [...sel], date: isoToDmy(val(prefix + '_date')), anesthesia: val(prefix + '_an'), surgeon: val(prefix + '_sur'), assistant: [val(prefix + '_as'), val(prefix + '_as2')].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', '), findings: val(prefix + '_find'), biopsy: b, specimen: val(prefix + '_spec') };
   };
 }
 function opSheet(p) {
