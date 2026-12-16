@@ -216,6 +216,7 @@ function alertsOf(p) {
     const ld = lastDateIn(c[K.LABS]); const doa = pd(c[K.DOA]);
     if (ld && daysBetween(ld, t) > 3) out.push({ c: 'p-amb', t: 'آخر Labs ' + ld.getDate() + '/' + (ld.getMonth() + 1), k: 'labs' });
     else if (!ld && doa && daysBetween(doa, t) >= 2 && g === 'dept') out.push({ c: 'p-amb', t: 'ما في Labs مسجلة', k: 'labs' });
+    if (!activeMeds(c[K.MEDS]).length) out.push({ c: 'p-red', t: 'خانة الأدوية فاضية', k: 'meds' });
     const mc = pd((p.meta && p.meta.medsChanged) || '') || doa;
     if (mc && doa && daysBetween(doa, t) >= 5 && daysBetween(mc, t) >= 5) out.push({ c: 'p-amb', t: 'راجع الأدوية (آخر تغيير ' + mc.getDate() + '/' + (mc.getMonth() + 1) + ')', k: 'meds' });
   }
@@ -282,6 +283,7 @@ function dutiesOf(p) {
     });
   }
   // every day after admission needs its own note: list the missing days (last 10 days)
+  if (g !== 'trach' && !activeMeds(c[K.MEDS]).length) out.push({ t: 'خانة الأدوية فاضية' + (medsFromNotes(p).length ? ' (في أدوية مكتوبة بالملاحظات)' : ''), red: true, a: [['meds', '💊 عبّي الأدوية']] });
   // tracheostomy cases are followed in ICU by their own team: no daily-note duties for them (his rule 16/12)
   const doa = pd(c[K.DOA]);
   if (doa && g !== 'trach') {
@@ -299,6 +301,7 @@ function dutiesOf(p) {
 function dutyAct(p, k0) {
   const [k, dt] = String(k0).split('@');
   if (k === 'op' && dt) opSheet(p, { date: dt, note: true }); else if (k === 'note' && dt) noteSheet(p, dt);
+  else if (k === 'meds') { const sg = !activeMeds(p.cells[K.MEDS]).length ? medsFromNotes(p) : []; medsSheet(p, sg); }
   else if (k === 'op') opSheet(p); else if (k === 'post') postponeSheet(p); else if (k === 'cancel') cancelAdmSheet(p);
   else if (k === 'dis') dischargeSheet(p); else if (k === 'note') noteSheet(p); else if (k === 'edit') editSheet(p);
 }
@@ -498,7 +501,7 @@ async function viewPatient(id, tab) {
   const c = p.cells, g = groupOf(p), day = dayOfStay(p);
   const notes = notesOf(c[K.PROGRESS]);
   const al = alertsOf(p);
-  const tabs = [['sum', 'الملخص'], ['notes', 'الملاحظات'], ['inv', 'Labs / Imaging'], ['img', 'صور (' + p.images.length + ')'], ['ops', 'عمليات'], ['all', 'كل البيانات']];
+  const tabs = [['sum', 'الملخص'], ['notes', 'الملاحظات'], ['meds', 'الأدوية'], ['inv', 'Labs / Imaging'], ['img', 'صور (' + p.images.length + ')'], ['ops', 'عمليات'], ['all', 'كل البيانات']];
   let body = '';
   if (tab === 'sum') {
     body = `<div class="card blk" style="border-right:4px solid #b91c1c"><div class="h">MAIN PLAN <button class="btn sm b-soft" id="editPlan" style="height:28px">تعديل</button></div>
@@ -516,6 +519,16 @@ async function viewPatient(id, tab) {
     body = `<div class="card blk"><div class="h">ADMISSION HISTORY & EXAMINATION</div><div class="note ltr" style="color:#54196f;font-weight:600">${esc(c[K.HX] || '—')}</div></div>` +
       notes.map((n, i) => `<div class="card blk"><div style="text-align:left;margin-bottom:4px"><button class="btn sm b-soft" data-editnote="${i}" style="height:26px">✎ تعديل</button> <button class="btn sm b-soft" data-movenote="${i}" style="height:26px">↪ نقل لمكانه</button></div><div class="note ltr ${i ? 'old' : ''}">${esc(n)}</div></div>`).join('') +
       `<div class="card blk"><div class="h">PLAN</div><div class="note ltr">${esc(c[K.PLAN])}</div></div>`;
+  } else if (tab === 'meds') {
+    const lines = String(c[K.MEDS] || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const act = lines.filter(x => !/\((stopped|changed to)/i.test(x)), old = lines.filter(x => /\((stopped|changed to)/i.test(x));
+    const sug = medsFromNotes(p);
+    body = `<div class="card blk"><div class="h">MEDICATIONS الحالية (${act.length})</div>
+        ${act.length ? act.map(x => `<div class="ltr medline">${esc(x.replace(/^[-•]\s*/, ''))}</div>`).join('') : '<div class="mut">خانة الأدوية فاضية</div>'}</div>
+      ${sug.length ? `<div class="banner amb" style="margin-top:10px"><b>لقيت أدوية مكتوبة بالملاحظات ومش بخانة الأدوية:</b><div class="ltr" style="margin-top:4px">${esc(sug.join(' · '))}</div>
+        <button class="btn sm b-pri" style="margin-top:8px" id="medSug">＋ ضيفهم لخانة الأدوية</button></div>` : ''}
+      ${old.length ? `<div class="card blk"><div class="h">انوقفت / تغيّرت</div>${old.map(x => `<div class="ltr medline old">${esc(x.replace(/^[-•]\s*/, ''))}</div>`).join('')}</div>` : ''}
+      <button class="btn b-pri" style="width:100%;margin-top:10px" id="medEdit">💊 إضافة / وقف / تغيير دواء</button>`;
   } else if (tab === 'inv') {
     body = ['LABS', 'IMAGING', 'CULTURE', 'BIOPSY', 'RESULT', 'OTHER TREATMENTS'].map((h, i) => {
       const v = c[[K.LABS, K.IMAGING, K.CULTURE, K.BIOPSY, K.RESULT, K.OTHER][i]];
@@ -556,6 +569,8 @@ async function viewPatient(id, tab) {
   $('#aMore').onclick = () => actionsMenu(p);
   document.querySelectorAll('[data-pduty]').forEach(b => b.onclick = () => dutyAct(p, b.dataset.pduty));
   if ($('#editPlan')) $('#editPlan').onclick = () => planSheet(p);
+  if ($('#medEdit')) $('#medEdit').onclick = () => medsSheet(p);
+  if ($('#medSug')) $('#medSug').onclick = () => medsSheet(p, medsFromNotes(p));
   document.querySelectorAll('[data-editnote]').forEach(b => b.onclick = () => noteEditSheet(p, +b.dataset.editnote));
   document.querySelectorAll('[data-movenote]').forEach(b => b.onclick = () => moveTextSheet(p, +b.dataset.movenote));
   if ($('#addInv')) $('#addInv').onclick = () => invSheet(p);
@@ -706,6 +721,52 @@ function opRecordedOn(p, d) {
 }
 function activeMeds(v) { return String(v || '').split('\n').map(x => x.trim()).filter(x => x && !/\((stopped|changed to)/i.test(x)).map(x => x.replace(/^[-•]\s*/, '')); }
 function medName(x) { return String(x).replace(/\s*\((from|added)[^)]*\)\s*$/i, '').trim(); }
+/* Drugs the notes or history mention ("Pt on ceftriaxone, clindamycin, Decort and Acamol") that the MEDICATIONS cell
+   does not have. Offered as a one-tap fill, the doctor checks them first. */
+function medsFromNotes(p) {
+  const c = p.cells, have = norm(String(c[K.MEDS] || ''));
+  const txt = [c[K.HX], ...notesOf(c[K.PROGRESS]).slice(0, 3)].join('\n');
+  const out = [];
+  const rx = /\b(?:pt|patient|he|she)?\s*(?:is\s+)?(?:on|started on)\s+([A-Za-z][^.\n;]{2,160})/gi;
+  let m;
+  while ((m = rx.exec(txt))) {
+    if (/\b(examination|exam|admission|mv\b|ventilat|room air|ra\b|nebuli[sz]er(?!s? \()|the |a |day)/i.test(m[1].slice(0, 12))) continue;
+    m[1].replace(/\(.*?\)/g, x => x.replace(/,/g, ';').replace(/&/g, '§')).split(/,|\band\b|&|\+/).map(x => x.replace(/;/g, ',').replace(/§/g, '&').trim().replace(/[.:]$/, ''))
+      .filter(x => x && x.length < 40 && /^[A-Za-z]/.test(x) && !/^(oral|iv|im|po|ab|abs?|antibiotics?|without|any|response|no|nothing|treatment)$/i.test(x))
+      .forEach(x => { const n = x.replace(/^(iv|oral|po)\s+/i, ''); if (!out.some(o => norm(o) === norm(n)) && !have.includes(norm(n.split(' ')[0]))) out.push(n); });
+  }
+  return out.slice(0, 12);
+}
+function medsSheet(p, prefill) {
+  const meds = activeMeds(p.cells[K.MEDS]);
+  modal(`<h2>💊 الأدوية</h2><div class="mut" style="font-size:12.5px">${esc(p.cells[K.NAME])} · كل تغيير بينحفظ بخانة الأدوية مع تاريخه، والقديم بيضل مكتوب إنه انوقف أو تغيّر</div>
+    <div class="two">${field('التاريخ', 'md_date', { type: 'date', value: dmyToIso(todayStr()), req: true })}</div>
+    ${meds.length ? `<div class="lab">الحالية</div><div class="medlist">${meds.map((m, k) => `<div class="medrow" data-med="${k}"><div class="ltr grow mn">${esc(m)}</div>
+      <div class="seg sm" data-medact="${k}"><button type="button" data-v="" class="on">مكمّل</button><button type="button" data-v="stop">وقف</button><button type="button" data-v="chg">تغيّر</button></div>
+      <input class="inp ltr hide" data-medto="${k}" placeholder="الدواء الجديد بداله"></div>`).join('')}</div>` : ''}
+    ${field('أدوية جديدة (كل دواء بسطر، مع الجرعة)', 'md_add', { type: 'textarea', ltr: true, rows: Math.max(3, (prefill || []).length + 1), value: (prefill || []).join('\n'), ph: 'Rocephin 1 g IV q12h' })}
+    ${prefill && prefill.length ? '<div class="mut" style="font-size:12px">هاي من الملاحظات. تأكد منها وضيف الجرعة إذا بتعرفها.</div>' : ''}
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="md_save">حفظ</button></div>`, () => {
+    document.querySelectorAll('[data-medact]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => {
+      g.dataset.v = b.dataset.v; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      document.querySelector(`[data-medto="${g.dataset.medact}"]`).classList.toggle('hide', b.dataset.v !== 'chg');
+      g.closest('.medrow').classList.toggle('chg', !!b.dataset.v);
+    }));
+    $('#md_save').onclick = async e => {
+      const medsStop = [], medsChange = []; let bad = false;
+      document.querySelectorAll('[data-medact]').forEach(g => {
+        const k = +g.dataset.medact, v = g.dataset.v || '';
+        if (v === 'stop') medsStop.push(medName(meds[k]));
+        if (v === 'chg') { const to = (document.querySelector(`[data-medto="${k}"]`).value || '').trim(); if (!to) bad = true; else medsChange.push({ from: medName(meds[k]), to }); }
+      });
+      if (bad) { toast('اكتب الدواء الجديد للدواء اللي تغيّر', true); return; }
+      const medsAdd = val('md_add').split('\n').map(x => x.trim()).filter(Boolean);
+      if (!medsAdd.length && !medsStop.length && !medsChange.length) { toast('ما في تغيير', true); return; }
+      await run(e.currentTarget, () => api('meds', { id: p.id, date: isoToDmy(val('md_date')), medsAdd, medsStop, medsChange }));
+      afterSave('انحفظت الأدوية', p.id);
+    };
+  });
+}
 function noteSheet(p, forDate) {
   const c = p.cells, d0 = forDate || todayStr();
   let pre = notePrefill(p, d0);
@@ -1017,13 +1078,14 @@ function actionsMenu(p) {
     surg && !p.opDone ? ['post', '⏸', 'العملية ما انعملت / تأجلت', 'التخدير، تحاليل، وقت… مع موعد جديد'] : null,
     ['plan', '☰', 'تعديل الخطة', 'MAIN PLAN + تحديثات'],
     ['inv', '🧪', 'إضافة Labs / Imaging / Culture', 'كل إشي بخانته'],
+    ['meds', '💊', 'الأدوية: إضافة / وقف / تغيير', 'بتنحفظ بخانة الأدوية مع التاريخ'],
     ['edit', '✎', 'تعديل بيانات المريض', 'الاسم، الهوية، القسم، التشخيص…'],
     ['dis', '🏠', 'خروج', 'ينتقل للأرشيف'],
     canCancel ? ['cancel', '✕', 'إلغاء الدخول', 'مسجّل بس ما دخل فعلاً'] : null
   ].filter(Boolean);
   modal(`<h2>${esc(p.cells[K.NAME])}</h2><div class="actlist">${items.map(([k, i, t, sub]) => `<button class="actrow ${k === 'dis' ? 'grn' : k === 'cancel' ? 'red' : ''}" data-act="${k}"><span class="ai">${i}</span><span class="grow"><b>${t}</b><small>${esc(sub)}</small></span><span class="mut">‹</span></button>`).join('')}</div>`, () => {
     document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const k = b.dataset.act; closeModal(); setTimeout(() => {
-      if (k === 'plan') planSheet(p); else if (k === 'inv') invSheet(p); else dutyAct(p, k); }, 30); });
+      if (k === 'plan') planSheet(p); else if (k === 'inv') invSheet(p); else if (k === 'meds') medsSheet(p); else dutyAct(p, k); }, 30); });
   });
 }
 

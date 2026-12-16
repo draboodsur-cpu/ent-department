@@ -169,6 +169,7 @@ var API = {
   edit: function (d, u) { return locked_(function () { return edit_(d, u); }); },
   note: function (d, u) { return locked_(function () { return note_(d, u); }); },
   noteEdit: function (d, u) { return locked_(function () { return noteEdit_(d, u); }); },
+  meds: function (d, u) { return locked_(function () { return meds_(d, u); }); },
   moveText: function (d, u) { return locked_(function () { return moveText_(d, u); }); },
   plan: function (d, u) { return locked_(function () { return plan_(d, u); }); },
   operation: function (d, u) { return locked_(function () { return operation_(d, u); }); },
@@ -591,6 +592,16 @@ function applyMedsChanges_(f, d, date) {
   cell.setValue(lines.join('\n'));
   var m = metaGet_(d.id); m.medsChanged = date; metaSet_(d.id, m);
   return 'Medications: ' + parts.join('; ') + '.';
+}
+
+function meds_(d, u) {
+  var date = d.date || today_();
+  if (parseDate_(date) && parseDate_(date) > parseDate_(today_())) throw new Error('التاريخ ما بصير يكون بالمستقبل');
+  var f = findRow_(d.id);
+  var msg = applyMedsChanges_(f, d, date);
+  if (!msg) throw new Error('ما في تغيير على الأدوية');
+  log_(u, 'meds', f.name, msg);
+  return true;
 }
 
 function noteEdit_(d, u) {

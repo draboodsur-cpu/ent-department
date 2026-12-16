@@ -397,6 +397,8 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('scenario: new CT dated in IMAGING, Decort added with its date', () => { const x = row(); assert(/11\/12: CT neck: 2 cm/.test(x[16])); assert(/- Decort 8 mg IV q8h \(from 11\/12\)/.test(x[12])); assert(/Medications: started Decort/.test(x[10])); });
   call('note', { id: r.id, date: '12/12/2026', text: 'Culture: sensitive to Meropenem.', culture: 'Pus culture: Klebsiella, sensitive to Meropenem', medsChange: [{ from: 'Rocephin 1 g IV q12h', to: 'Meronem 1 g IV q8h' }], medsStop: ['Clindamycin 600 mg IV q8h'] });
   t('scenario: antibiotic switch and stop are recorded with dates, history kept', () => { const x = row()[12]; assert(/Rocephin 1 g IV q12h \(changed to Meronem 1 g IV q8h 12\/12\)/.test(x)); assert(/- Meronem 1 g IV q8h \(from 12\/12\)/.test(x)); assert(/Clindamycin 600 mg IV q8h \(stopped 12\/12\)/.test(x)); });
+  call('meds', { id: r.id, date: '12/12/2026', medsAdd: ['Omeprazole 40 mg IV daily'] });
+  t('scenario: meds tab adds a drug without a note', () => assert(/- Omeprazole 40 mg IV daily \(from 12\/12\)/.test(row()[12])));
   t('scenario: stopping a drug that is not on the list is refused', () => assert.match(g.call('note', { id: r.id, date: '12/12/2026', text: 'x', medsStop: ['Augmentin'] }, T).error, /مش موجود/));
   t('scenario: discharge without an op asks first', () => assert.match(g.call('discharge', { id: r.id, date: '12/12/2026', outcome: 'Improved', biopsy: false }, T).error, /انعملت عملية/));
   call('discharge', { id: r.id, date: '12/12/2026', outcome: 'Improved', biopsy: false, hadOp: false, disTo: 'Home' });
