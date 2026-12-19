@@ -1218,7 +1218,7 @@ function guessDest(t) {
 function noteSegments(note) {
   const dm = note.match(/^\d{1,2}\/\d{1,2}\/\d{4}/);
   const body = dm ? note.slice(dm[0].length) : note;
-  return body.split(/\n+/).flatMap(l => l.split(/(?<=[.;])\s+(?=[A-Z0-9(])/)).map(x => x.trim()).filter(x => x && !/^[\s.,:;-]+$/.test(x));
+  return body.split(/\n+/).flatMap(l => l.replace(/([.;])\s+(?=[A-Z0-9(])/g, '$1\u0000').split('\u0000')).map(x => x.trim()).filter(x => x && !/^[\s.,:;-]+$/.test(x));
 }
 function moveTextSheet(p, i) {
   const old = notesOf(p.cells[K.PROGRESS])[i]; if (!old) return;
