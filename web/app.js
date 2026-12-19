@@ -1495,6 +1495,12 @@ async function viewMeeting() {
   try { await loadWard(true); } catch (e) { shell('meeting', `<div class="empty">${esc(e.message)}</div>`); return; }
   S.meetIdx = Math.min(S.meetIdx, Math.max(0, meetingOrder().length - 1));
   renderMeeting();
+  // whoever starts the meeting marks attendance first (Dr. Abood 19/12); asked once a day per device session
+  S.attAsked = S.attAsked || {};
+  if (!S.attAsked[S.ward.today]) {
+    S.attAsked[S.ward.today] = 1;
+    try { const a = await api('attendGet', { date: S.ward.today }); if (!a.recorded && $('#meet')) attendSheet(a, true); } catch (e) {}
+  }
 }
 function renderMeeting() {
   const list = meetingOrder();
@@ -1508,7 +1514,7 @@ function renderMeeting() {
   let lastG = '';
   const side = list.map((x, j) => { const head = x.g !== lastG ? `<div class="g">${x.gt}</div>` : ''; lastG = x.g; return head + `<button data-mi="${j}" class="${j === i ? 'on' : ''}"><span class="dot" style="background:${AV_COLORS[x.g]}"></span>${esc(x.p.cells[0])}</button>`; }).join('');
   const html = `<div class="meet" id="meet">
-    <div class="bar"><a href="#ward" style="color:#fff;font-size:20px">✕</a><div class="grow"><div style="font-size:12px;opacity:.6">${esc(dayName(today()))} ${esc(S.ward.today)} · اجتماع الصبح</div><b style="font-size:16px">${esc(cur.gt)}</b></div><div style="font:600 14px Inter;opacity:.85">${i + 1} / ${list.length}</div></div>
+    <div class="bar"><a href="#ward" style="color:#fff;font-size:20px">✕</a><div class="grow"><div style="font-size:12px;opacity:.6">${esc(dayName(today()))} ${esc(S.ward.today)} · اجتماع الصبح</div><b style="font-size:16px">${esc(cur.gt)}</b></div><button class="btn sm" id="m_att" style="background:rgba(255,255,255,.15);color:#fff;height:32px;margin-inline-end:8px">👥 الحضور</button><div style="font:600 14px Inter;opacity:.85">${i + 1} / ${list.length}</div></div>
     <div class="prog">${list.map((x, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div>
     <div class="body"><div class="list">${side}</div>
     <div class="mcard" id="mcard">
@@ -1546,6 +1552,7 @@ function renderMeeting() {
   $('#m_prev').onclick = () => go(i - 1); $('#m_next').onclick = () => go(i + 1);
   document.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => go(+b.dataset.mi));
   $('#m_dec').onclick = () => decisionSheet(p);
+  $('#m_att').onclick = async e => { const a = await run(e.currentTarget, () => api('attendGet', { date: S.ward.today })); attendSheet(a); };
   $('#m_task').onclick = () => taskSheet(p);
   $('#m_note').onclick = () => noteSheet(p);
   $('#m_img').onchange = e => uploadFlow(e.target.files[0], p, () => renderMeeting());
@@ -1963,9 +1970,76 @@ async function viewTasks() {
 }
 
 /* ------------------------------------------------------------------ more */
+/* ------------------------------------------------- meeting attendance (Dr. Abood 19/12) */
+const ATT = [['present', '✓ حاضر'], ['late', '⏰ متأخر'], ['absent', '✕ غايب']];
+function attendSheet(a, starting) {
+  const people = a.people.map(x => ({ name: x.name, status: x.status }));
+  const draw = () => people.map((x, j) => `<div class="attrow"><b class="grow">${esc(x.name)}</b><div class="seg sm">${ATT.map(([k, t]) => `<button type="button" data-ai="${j}" data-as="${k}" class="${x.status === k ? 'on ' + k : ''}">${t}</button>`).join('')}</div></div>`).join('');
+  const count = () => { const p = people.filter(x => x.status === 'present' || x.status === 'late').length; return `${p} حاضر · ${people.filter(x => x.status === 'absent').length} غايب${people.some(x => !x.status) ? ' · ' + people.filter(x => !x.status).length + ' مش معلّم' : ''}`; };
+  modal(`<h2>👥 حضور الميتنج</h2><div class="mut" style="font-size:12.5px">${esc(dayName(pd(a.date)))} ${esc(a.date)}${a.recorded ? ' · سجّله ' + esc(a.by) : ' · كلهم معلّمين حاضر، شيل اللي مش موجود'}</div>
+    <div class="banner" style="margin-top:8px;font-size:13px" id="att_cnt">${count()}</div>
+    <div id="att_list" style="margin-top:6px">${draw()}</div>
+    <div class="row" style="margin-top:10px;gap:8px"><input class="inp grow" id="att_new" list="att_docs" placeholder="＋ اسم مش بالقائمة (ضيف، طالب...)"><button class="btn sm b-soft" id="att_add">إضافة</button></div>
+    <datalist id="att_docs">${((S.ward && S.ward.doctors) || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div class="foot"><button class="btn b-pri" style="width:100%" id="att_save">حفظ الحضور</button>
+    ${starting ? `<button class="btn b-ghost" style="width:100%;margin-top:8px" id="att_skip">بعدين</button>` : ''}</div>`, () => {
+    const bind = () => document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { people[+b.dataset.ai].status = b.dataset.as; $('#att_list').innerHTML = draw(); $('#att_cnt').textContent = count(); bind(); });
+    bind();
+    $('#att_add').onclick = () => { const n = val('att_new').trim(); if (!n) return; if (!people.some(x => x.name.trim() === n)) people.push({ name: n, status: 'late' }); $('#att_new').value = ''; $('#att_list').innerHTML = draw(); $('#att_cnt').textContent = count(); bind(); };
+    if ($('#att_skip')) $('#att_skip').onclick = () => closeModal();
+    $('#att_save').onclick = async e => {
+      const marked = people.filter(x => x.status);
+      if (!marked.length) { toast('علّم الحضور أول'); return; }
+      await run(e.currentTarget, () => api('attendSave', { date: a.date, people: marked }));
+      closeModal(); toast('انحفظ الحضور'); if (location.hash === '#attend') viewAttend();
+    };
+  });
+}
+async function viewAttend() {
+  shell('more', '<div class="spin"></div>');
+  S.attQ = S.attQ || { from: '', to: '' };
+  let rep;
+  try { rep = await api('attendReport', { from: S.attQ.from, to: S.attQ.to }); } catch (e) { shell('more', `<div class="empty">${esc(e.message)}</div>`); return; }
+  const by = {}; rep.rows.forEach(r => { (by[r.name] = by[r.name] || { present: 0, late: 0, absent: 0 })[r.status]++; });
+  const names = Object.keys(by).sort((x, y) => (by[y].present + by[y].late) - (by[x].present + by[x].late));
+  const days = rep.days.slice().reverse();
+  const html = `<div class="top"><div class="grow"><h1>حضور الميتنج</h1><div class="k">${rep.days.length} يوم مسجّل</div></div><button class="btn sm b-pri" id="att_today">👥 حضور اليوم</button></div>
+    <div class="pad">
+    <div class="two">${field('من', 'aq_from', { type: 'date', value: dmyToIso(S.attQ.from) })}${field('لـ', 'aq_to', { type: 'date', value: dmyToIso(S.attQ.to) })}</div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm b-soft" id="aq_go">عرض</button><button class="btn sm b-ghost" id="att_csv">⬇ Excel</button><button class="btn sm b-ghost" id="att_pdf">⬇ PDF</button></div>
+    <div class="secH"><b>لكل طبيب</b><span class="cnt">${names.length}</span></div>
+    <div class="card" style="overflow:auto"><table class="atttbl"><tr><th>الاسم</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>النسبة</th></tr>
+      ${names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return `<tr><td>${esc(n)}</td><td>${x.present}</td><td>${x.late}</td><td>${x.absent}</td><td><b>${t ? Math.round((x.present + x.late) * 100 / t) : 0}%</b></td></tr>`; }).join('') || '<tr><td colspan="5" class="mut">لسا ما في حضور مسجّل</td></tr>'}</table></div>
+    <div class="secH"><b>كل يوم</b></div>
+    ${days.map(d => { const r = rep.rows.filter(x => x.date === d), ab = r.filter(x => x.status === 'absent'), lt = r.filter(x => x.status === 'late');
+      return `<div class="card pc" data-ad="${esc(d)}" style="padding:12px;cursor:pointer"><div class="row"><b class="grow">${esc(dayName(pd(d)))} ${esc(d)}</b><span class="pill p-grn">${r.length - ab.length} حاضر</span>${ab.length ? ` <span class="pill p-red">${ab.length} غايب</span>` : ''}</div>
+        ${ab.length ? `<div class="mut" style="font-size:12.5px;margin-top:4px">غايب: ${esc(ab.map(x => x.name).join('، '))}</div>` : ''}${lt.length ? `<div class="mut" style="font-size:12.5px">متأخر: ${esc(lt.map(x => x.name).join('، '))}</div>` : ''}</div>`; }).join('')}
+    </div>`;
+  shell('more', html);
+  $('#aq_go').onclick = () => { S.attQ = { from: val('aq_from') ? isoToDmy(val('aq_from')) : '', to: val('aq_to') ? isoToDmy(val('aq_to')) : '' }; viewAttend(); };
+  $('#att_today').onclick = async e => { const a = await run(e.currentTarget, () => api('attendGet', { date: todayStr() })); attendSheet(a); };
+  document.querySelectorAll('[data-ad]').forEach(c => c.onclick = async () => { const a = await api('attendGet', { date: c.dataset.ad }); attendSheet(a); });
+  const T = { present: 'Present', late: 'Late', absent: 'Absent' };
+  $('#att_csv').onclick = () => {
+    const head = ['Name'].concat(rep.days, ['Present', 'Late', 'Absent', '%']);
+    const lines = [head].concat(names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return [n].concat(rep.days.map(d => { const r = rep.rows.find(y => y.date === d && y.name === n); return r ? T[r.status] : ''; }), [x.present, x.late, x.absent, t ? Math.round((x.present + x.late) * 100 / t) + '%' : '']); }));
+    const csv = '\ufeff' + lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'meeting-attendance-' + todayStr().replace(/\//g, '-') + '.csv'; a.click();
+  };
+  $('#att_pdf').onclick = () => {
+    const w = window.open('', '_blank'); if (!w) { toast('اسمح بفتح النوافذ عشان الـ PDF'); return; }
+    const sum = names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return `<tr><td>${esc(n)}</td><td>${x.present}</td><td>${x.late}</td><td>${x.absent}</td><td>${t ? Math.round((x.present + x.late) * 100 / t) : 0}%</td></tr>`; }).join('');
+    const per = days.map(d => { const r = rep.rows.filter(x => x.date === d); return `<tr><td>${esc(d)}</td><td>${esc(r.filter(x => x.status !== 'absent').map(x => x.name + (x.status === 'late' ? ' (late)' : '')).join('، '))}</td><td>${esc(r.filter(x => x.status === 'absent').map(x => x.name).join('، '))}</td></tr>`; }).join('');
+    w.document.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>حضور الميتنج</title><style>body{font:13px sans-serif;margin:24px}table{border-collapse:collapse;width:100%;margin:10px 0 24px}td,th{border:1px solid #999;padding:5px 8px;text-align:right}th{background:#eef}</style></head><body>
+      <h2>قسم الأنف والأذن والحنجرة · حضور الميتنج</h2><div>${esc(rep.days[0] || '')} – ${esc(rep.days[rep.days.length - 1] || '')} · ${rep.days.length} يوم</div>
+      <table><tr><th>الاسم</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>النسبة</th></tr>${sum}</table>
+      <table><tr><th>اليوم</th><th>حاضرين</th><th>غايبين</th></tr>${per}</table><script>setTimeout(function(){print()},300)<\/script></body></html>`);
+    w.document.close();
+  };
+}
 function viewMore() {
   shell('more', `<div class="top"><h1>المزيد</h1></div><div class="pad">
-    ${[['#db', ICON.db, 'الأرشيف والأبحاث', 'بحث، ترتيب، تصنيف، قوائم دراسات، تنزيل Excel'], ['#tasks', ICON.task, 'المهام', 'مهام الاجتماع للمقيمين'], ['#admit', ICON.pts, 'دخول جديد', ''],
+    ${[['#db', ICON.db, 'الأرشيف والأبحاث', 'بحث، ترتيب، تصنيف، قوائم دراسات، تنزيل Excel'], ['#tasks', ICON.task, 'المهام', 'مهام الاجتماع للمقيمين'], ['#attend', ICON.meet, 'حضور الميتنج', 'مين حضر كل يوم، تعديل، تنزيل Excel و PDF'], ['#admit', ICON.pts, 'دخول جديد', ''],
       ...(S.me.role === 'admin' ? [['#admin', ICON.admin, 'الإدارة', 'أكواد الدخول وسجل التعديلات']] : []), ['#logout', ICON.admin, 'تسجيل خروج', S.me.name]]
       .map(([h, i, t, s]) => `<a class="card pc row" href="${h}" style="color:var(--ink)"><span style="color:var(--pri)">${i}</span><div class="grow"><b>${t}</b><div class="mut" style="font-size:12px">${esc(s)}</div></div><span class="mut">${document.documentElement.dir === 'ltr' ? '›' : '‹'}</span></a>`).join('')}
     <div class="card" style="padding:14px"><b>اللغة</b> <span class="mut" style="font-size:12px">· Language</span>${langSwitch()}</div></div>`);
@@ -2025,6 +2099,7 @@ function route() {
   if (v === 'biopsy') return viewBiopsy();
   if (v === 'db') return viewDb();
   if (v === 'tasks') return viewTasks();
+  if (v === 'attend') return viewAttend();
   if (v === 'admin') return viewAdmin();
   if (v === 'more') return viewMore();
   if (v === 'logout') return logout();

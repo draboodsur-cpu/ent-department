@@ -37,7 +37,7 @@ const BASE = 'http://localhost:8787/';
     await p.goto(BASE + '#p/' + id); await p.waitForSelector('#aDis'); await p.click('#aDis'); await p.waitForSelector('#d_next'); await shot('discharge-needs-op');
     await p.evaluate(() => document.getElementById('ov').remove());
     // meeting
-    await p.goto(BASE + '#meeting'); await p.waitForSelector('#mcard'); await shot('meeting');
+    await p.goto(BASE + '#meeting'); await p.waitForSelector('#mcard'); await p.waitForSelector('#att_skip', { timeout: 5000 }).then(() => p.click('#att_skip')).catch(() => {}); await shot('meeting');
     await p.click('#m_next'); await p.waitForTimeout(200); await p.click('#m_next'); await shot('meeting-3');
     // ops
     await p.goto(BASE + '#ops'); await p.waitForSelector('.seg'); await shot('ops');

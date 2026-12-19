@@ -442,4 +442,17 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   t('delete removes only that note and logs it', () => { assert(!/Improving/.test(K())); assert(/Much better/.test(K())); assert(JSON.stringify(g.__books[SID].sheets['APP_LOG'].data).includes('note deleted')); });
 }
 
+// meeting attendance (Dr. Abood 19/12)
+{
+  const a = call('attendGet', { date: '12/12/2026' });
+  t('attendance: not recorded yet, everyone defaults to present, visiting surgeon left out', () => { assert(!a.recorded); assert(a.people.length >= 1); assert(a.people.every(x => x.status === 'present')); assert(!a.people.some(x => x.name === 'Dr. Shihab')); });
+  const ppl = a.people.map((x, i) => ({ name: x.name, status: i === 0 ? 'absent' : 'present' }));
+  call('attendSave', { date: '12/12/2026', people: ppl });
+  t('attendance: saved, absent kept', () => { const b = call('attendGet', { date: '12/12/2026' }); assert(b.recorded); assert.equal(b.people[0].status, 'absent'); });
+  call('attendSave', { date: '12/12/2026', people: [{ name: ppl[0].name, status: 'late' }, { name: 'ضيف زائر', status: 'late' }] });
+  t('attendance: edit later (late comer + guest) updates without duplicates', () => { const b = call('attendGet', { date: '12/12/2026' }); assert.equal(b.people.filter(x => x.name === ppl[0].name).length, 1); assert.equal(b.people[0].status, 'late'); assert(b.people.some(x => x.name === 'ضيف زائر' && x.status === 'late')); });
+  t('attendance: no future dates', () => assert.match(g.call('attendSave', { date: '30/12/2026', people: ppl }, T).error, /المستقبل/));
+  t('attendance: report by doctor and day', () => { const r = call('attendReport', {}); assert.deepEqual(r.days, ['12/12/2026']); assert(r.rows.some(x => x.name === 'ضيف زائر')); });
+}
+
 console.log(`\n${n} tests passed`);

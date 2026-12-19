@@ -285,3 +285,8 @@ html.en body{direction:ltr}
 .medrow input{flex-basis:100%;height:36px}
 .seg.sm button{padding:4px 10px;font-size:12px;height:30px}
 .medline{font-size:13.5px;padding:6px 0;border-bottom:1px dashed var(--line)}.medline:last-child{border-bottom:0}.medline.old{color:var(--mut);text-decoration:line-through;font-size:12.5px}
+
+.attrow{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid #eef2f7}
+.attrow .seg.sm button{font-size:12px;padding:4px 8px}
+.attrow .seg button.on.present{background:#16a34a;color:#fff}.attrow .seg button.on.late{background:#d97706;color:#fff}.attrow .seg button.on.absent{background:#dc2626;color:#fff}
+.atttbl{width:100%;border-collapse:collapse;font-size:13px}.atttbl th,.atttbl td{padding:7px 8px;border-bottom:1px solid #eef2f7;text-align:start}.atttbl th{background:#f8fafc;font-weight:600}

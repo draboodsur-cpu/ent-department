@@ -54,7 +54,8 @@ var APP_TABS = {
   APP_LISTS: ['list', 'patient', 'name', 'note', 'by', 'date'],
   APP_TASKS: ['id', 'patient', 'name', 'text', 'assignee', 'status', 'by', 'created', 'doneBy', 'doneAt'],
   APP_META: ['patient', 'json', 'updated'],
-  APP_BACKUP: ['time', 'patient', 'name', 'dbRow', 'json']
+  APP_BACKUP: ['time', 'patient', 'name', 'dbRow', 'json'],
+  APP_ATTEND: ['date', 'name', 'status', 'by', 'at']
 };
 
 /* ------------------------------------------------------------------ setup */
@@ -140,7 +141,7 @@ function handle_(body) {
     if (!fn) return { ok: false, error: 'unknown action' };
     // the same save sent twice within 2 minutes (double tap, retry after a slow network) is done only once
     var dk = null, cache = null;
-    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup|syncWafd|rollover)$/.test(req.action)) {
+    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup|syncWafd|rollover|attendGet|attendReport)$/.test(req.action)) {
       try {
         cache = CacheService.getScriptCache();
         dk = 'rq_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, user.id + '|' + req.action + '|' + JSON.stringify(req.data || {}))).slice(0, 40);
@@ -206,6 +207,9 @@ var API = {
   deleteImage: function (d, u) { return locked_(function () { return deleteImage_(d, u); }); },
   listAdd: function (d, u) { return locked_(function () { return listAdd_(d, u); }); },
   listRemove: function (d, u) { return locked_(function () { return listRemove_(d, u); }); },
+  attendGet: function (d, u) { return attendGet_(d); },
+  attendSave: function (d, u) { return locked_(function () { return attendSave_(d, u); }); },
+  attendReport: function (d, u) { return attendReport_(d); },
   taskAdd: function (d, u) { return locked_(function () { return taskAdd_(d, u); }); },
   taskDone: function (d, u) { return locked_(function () { return taskDone_(d, u); }); },
   users: function (d, u) { admin_(u); return rows_(CFG.USERS).map(function (x) { return { id: x.id, name: x.name, role: x.role, active: String(x.active) === 'true', created: x.created, lastSeen: x.lastSeen }; }); },
@@ -1798,6 +1802,60 @@ function taskDone_(d, u) {
     return true;
   }
   return false;
+}
+
+/* ------------------------------------------------- meeting attendance
+   Dr. Abood 19/12: whoever starts the morning meeting marks who attended (everyone ticked by default, untick the
+   absent); editable during the meeting or later (late comers, guests); kept per day, exportable. */
+var ATTEND_STATUS_ = { present: 1, late: 1, absent: 1 };
+function attendSheet_() {
+  var ss = ss_(), sh = ss.getSheetByName('APP_ATTEND');
+  if (!sh) {
+    sh = ss.insertSheet('APP_ATTEND');
+    sh.getRange(1, 1, 1, APP_TABS.APP_ATTEND.length).setValues([APP_TABS.APP_ATTEND]).setFontWeight('bold');
+    sh.setFrozenRows(1); sh.getRange('A:A').setNumberFormat('@'); sh.hideSheet();
+  }
+  return sh;
+}
+function attendRows_() {
+  var sh = attendSheet_(), v = sh.getDataRange().getDisplayValues();
+  return v.slice(1).map(function (r, i) { return { row: i + 2, date: longDate_(r[0]), name: r[1], status: r[2], by: r[3], at: r[4] }; })
+    .filter(function (x) { return x.date && x.name; });
+}
+function attendRoster_() { return doctors_().filter(function (n) { return n !== CFG.WAFD_SURGEON; }); }
+function attendGet_(d) {
+  var date = longDate_(d.date || today_());
+  var rows = attendRows_().filter(function (x) { return x.date === date; });
+  var seen = {}, people = [];
+  rows.forEach(function (x) { seen[docKey_(x.name)] = 1; people.push({ name: x.name, status: x.status }); });
+  attendRoster_().forEach(function (n) { if (!seen[docKey_(n)]) people.push({ name: n, status: rows.length ? '' : 'present' }); });
+  return { date: date, recorded: rows.length > 0, by: rows.length ? rows[0].by : '', at: rows.length ? rows[0].at : '', people: people };
+}
+function attendSave_(d, u) {
+  var date = longDate_(req_(d.date, 'التاريخ'));
+  var dt = parseDate_(date); if (!dt) throw new Error('التاريخ مش مفهوم');
+  if (dt > parseDate_(today_())) throw new Error('ما بصير تسجل حضور ليوم بالمستقبل');
+  var people = (d.people || []).filter(function (x) { return String(x.name || '').trim() && ATTEND_STATUS_[x.status]; });
+  if (!people.length) throw new Error('ما في ولا اسم معلّم');
+  var sh = attendSheet_(), rows = attendRows_(), idx = {};
+  rows.forEach(function (x) { if (x.date === date) idx[docKey_(x.name)] = x; });
+  var changes = [], add = [];
+  people.forEach(function (x) {
+    var name = String(x.name).trim(), old = idx[docKey_(name)];
+    if (old) { if (old.status !== x.status) { sh.getRange(old.row, 3, 1, 3).setValues([[x.status, u.name, now_()]]); changes.push(name + ': ' + old.status + ' -> ' + x.status); } }
+    else { add.push([date, name, x.status, u.name, now_()]); }
+  });
+  if (add.length) { var r0 = sh.getLastRow() + 1; sh.getRange(r0, 1, add.length, 1).setNumberFormat('@'); sh.getRange(r0, 1, add.length, 5).setValues(add); }
+  rememberDoctors_(people.map(function (x) { return String(x.name).trim(); }), u);
+  var p = people.filter(function (x) { return x.status !== 'absent'; }).length;
+  log_(u, 'meeting attendance', '', date + ': ' + p + ' present / ' + (people.length - p) + ' absent' + (changes.length ? ' | changed: ' + changes.join('; ') : ''));
+  return attendGet_({ date: date });
+}
+function attendReport_(d) {
+  var from = parseDate_(d.from || '01/01/2000'), to = parseDate_(d.to || today_());
+  var rows = attendRows_().filter(function (x) { var t = parseDate_(x.date); return t && t >= from && t <= to; });
+  var days = {}; rows.forEach(function (x) { days[x.date] = 1; });
+  return { days: Object.keys(days).sort(function (a, b) { return parseDate_(a) - parseDate_(b); }), rows: rows.map(function (x) { return { date: x.date, name: x.name, status: x.status }; }) };
 }
 
 /* ------------------------------------------------------------------- meta */
