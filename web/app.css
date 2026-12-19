@@ -290,3 +290,5 @@ html.en body{direction:ltr}
 .attrow .seg.sm button{font-size:12px;padding:4px 8px}
 .attrow .seg button.on.present{background:#16a34a;color:#fff}.attrow .seg button.on.late{background:#d97706;color:#fff}.attrow .seg button.on.absent{background:#dc2626;color:#fff}
 .atttbl{width:100%;border-collapse:collapse;font-size:13px}.atttbl th,.atttbl td{padding:7px 8px;border-bottom:1px solid #eef2f7;text-align:start}.atttbl th{background:#f8fafc;font-weight:600}
+.actrow{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:6px}.actrow b{font-size:12.5px;white-space:nowrap}
+@media (max-width:500px){.actrow{grid-template-columns:1fr 1fr}.actrow b{grid-column:1/-1}}

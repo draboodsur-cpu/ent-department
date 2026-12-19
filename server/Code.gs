@@ -55,7 +55,8 @@ var APP_TABS = {
   APP_TASKS: ['id', 'patient', 'name', 'text', 'assignee', 'status', 'by', 'created', 'doneBy', 'doneAt'],
   APP_META: ['patient', 'json', 'updated'],
   APP_BACKUP: ['time', 'patient', 'name', 'dbRow', 'json'],
-  APP_ATTEND: ['date', 'name', 'status', 'by', 'at']
+  APP_ATTEND: ['date', 'name', 'status', 'by', 'at'],
+  APP_MEETDAY: ['date', 'activities', 'by', 'at']
 };
 
 /* ------------------------------------------------------------------ setup */
@@ -1822,6 +1823,35 @@ function attendRows_() {
   return v.slice(1).map(function (r, i) { return { row: i + 2, date: longDate_(r[0]), name: r[1], status: r[2], by: r[3], at: r[4] }; })
     .filter(function (x) { return x.date && x.name; });
 }
+// the day's activity: plain morning meeting, or + case presentation / lecture / journal club / M&M / chart review / grand round, each with its presenter
+var ACT_TYPES_ = ['Case presentation', 'Lecture', 'Journal club', 'M&M', 'Chart review', 'Grand round'];
+function meetDaySheet_() {
+  var ss = ss_(), sh = ss.getSheetByName('APP_MEETDAY');
+  if (!sh) {
+    sh = ss.insertSheet('APP_MEETDAY');
+    sh.getRange(1, 1, 1, APP_TABS.APP_MEETDAY.length).setValues([APP_TABS.APP_MEETDAY]).setFontWeight('bold');
+    sh.setFrozenRows(1); sh.getRange('A:A').setNumberFormat('@'); sh.hideSheet();
+  }
+  return sh;
+}
+function meetDays_() {
+  var v = meetDaySheet_().getDataRange().getDisplayValues(), out = {};
+  v.slice(1).forEach(function (r, i) { var d = longDate_(r[0]); if (!d) return; var a = []; try { a = JSON.parse(r[1] || '[]'); } catch (e) {} out[d] = { row: i + 2, activities: a, by: r[2] }; });
+  return out;
+}
+function saveActivities_(date, acts, u) {
+  acts = (acts || []).map(function (x) { return { type: String(x.type || '').trim(), presenter: String(x.presenter || '').trim(), topic: String(x.topic || '').trim() }; })
+    .filter(function (x) { return x.type; });
+  acts.forEach(function (x) {
+    if (ACT_TYPES_.indexOf(x.type) < 0) throw new Error('نوع النشاط مش معروف: ' + x.type);
+    if (!x.presenter) throw new Error('اكتب اسم مقدّم الـ ' + x.type);
+  });
+  var sh = meetDaySheet_(), cur = meetDays_()[date], val = [date, JSON.stringify(acts), u.name, now_()];
+  if (cur) sh.getRange(cur.row, 1, 1, 4).setValues([val]);
+  else { var r = sh.getLastRow() + 1; sh.getRange(r, 1).setNumberFormat('@'); sh.getRange(r, 1, 1, 4).setValues([val]); }
+  rememberDoctors_(acts.map(function (x) { return x.presenter; }), u);
+  return acts;
+}
 function attendRoster_() { return doctors_().filter(function (n) { return n !== CFG.WAFD_SURGEON; }); }
 function attendGet_(d) {
   var date = longDate_(d.date || today_());
@@ -1829,12 +1859,15 @@ function attendGet_(d) {
   var seen = {}, people = [];
   rows.forEach(function (x) { seen[docKey_(x.name)] = 1; people.push({ name: x.name, status: x.status }); });
   attendRoster_().forEach(function (n) { if (!seen[docKey_(n)]) people.push({ name: n, status: rows.length ? '' : 'present' }); });
-  return { date: date, recorded: rows.length > 0, by: rows.length ? rows[0].by : '', at: rows.length ? rows[0].at : '', people: people };
+  var md = meetDays_()[date];
+  return { date: date, recorded: rows.length > 0, by: rows.length ? rows[0].by : '', at: rows.length ? rows[0].at : '', people: people,
+    activities: md ? md.activities : [], types: ACT_TYPES_ };
 }
 function attendSave_(d, u) {
   var date = longDate_(req_(d.date, 'التاريخ'));
   var dt = parseDate_(date); if (!dt) throw new Error('التاريخ مش مفهوم');
   if (dt > parseDate_(today_())) throw new Error('ما بصير تسجل حضور ليوم بالمستقبل');
+  var acts = d.activities ? saveActivities_(date, d.activities, u) : null;
   var people = (d.people || []).filter(function (x) { return String(x.name || '').trim() && ATTEND_STATUS_[x.status]; });
   if (!people.length) throw new Error('ما في ولا اسم معلّم');
   var sh = attendSheet_(), rows = attendRows_(), idx = {};
@@ -1848,14 +1881,17 @@ function attendSave_(d, u) {
   if (add.length) { var r0 = sh.getLastRow() + 1; sh.getRange(r0, 1, add.length, 1).setNumberFormat('@'); sh.getRange(r0, 1, add.length, 5).setValues(add); }
   rememberDoctors_(people.map(function (x) { return String(x.name).trim(); }), u);
   var p = people.filter(function (x) { return x.status !== 'absent'; }).length;
-  log_(u, 'meeting attendance', '', date + ': ' + p + ' present / ' + (people.length - p) + ' absent' + (changes.length ? ' | changed: ' + changes.join('; ') : ''));
+  log_(u, 'meeting attendance', '', date + ': ' + p + ' present / ' + (people.length - p) + ' absent' + (changes.length ? ' | changed: ' + changes.join('; ') : '')
+    + (acts ? ' | activity: ' + (acts.length ? acts.map(function (x) { return x.type + ' (' + x.presenter + ')'; }).join(', ') : 'meeting only') : ''));
   return attendGet_({ date: date });
 }
 function attendReport_(d) {
   var from = parseDate_(d.from || '01/01/2000'), to = parseDate_(d.to || today_());
   var rows = attendRows_().filter(function (x) { var t = parseDate_(x.date); return t && t >= from && t <= to; });
   var days = {}; rows.forEach(function (x) { days[x.date] = 1; });
-  return { days: Object.keys(days).sort(function (a, b) { return parseDate_(a) - parseDate_(b); }), rows: rows.map(function (x) { return { date: x.date, name: x.name, status: x.status }; }) };
+  var md = meetDays_(), acts = {};
+  Object.keys(days).forEach(function (k) { acts[k] = md[k] ? md[k].activities : []; });
+  return { days: Object.keys(days).sort(function (a, b) { return parseDate_(a) - parseDate_(b); }), rows: rows.map(function (x) { return { date: x.date, name: x.name, status: x.status }; }), activities: acts };
 }
 
 /* ------------------------------------------------------------------- meta */

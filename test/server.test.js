@@ -452,6 +452,14 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
   call('attendSave', { date: '12/12/2026', people: [{ name: ppl[0].name, status: 'late' }, { name: 'ضيف زائر', status: 'late' }] });
   t('attendance: edit later (late comer + guest) updates without duplicates', () => { const b = call('attendGet', { date: '12/12/2026' }); assert.equal(b.people.filter(x => x.name === ppl[0].name).length, 1); assert.equal(b.people[0].status, 'late'); assert(b.people.some(x => x.name === 'ضيف زائر' && x.status === 'late')); });
   t('attendance: no future dates', () => assert.match(g.call('attendSave', { date: '30/12/2026', people: ppl }, T).error, /المستقبل/));
+  t('activity needs a presenter', () => assert.match(g.call('attendSave', { date: '12/12/2026', people: ppl, activities: [{ type: 'Case presentation', presenter: '' }] }, T).error, /مقدّم/));
+  call('attendSave', { date: '12/12/2026', people: ppl, activities: [{ type: 'Case presentation', presenter: 'د. فاطمة', topic: 'Parapharyngeal abscess' }, { type: 'Lecture', presenter: 'د. محمد' }] });
+  t('activity saved with presenters, editable (back to meeting only)', () => {
+    const b = call('attendGet', { date: '12/12/2026' }); assert.equal(b.activities.length, 2); assert.equal(b.activities[0].presenter, 'د. فاطمة');
+    call('attendSave', { date: '12/12/2026', people: ppl, activities: [] }); assert.equal(call('attendGet', { date: '12/12/2026' }).activities.length, 0);
+    call('attendSave', { date: '12/12/2026', people: ppl, activities: [{ type: 'M&M', presenter: 'د. فاطمة' }] });
+    assert.equal(call('attendReport', {}).activities['12/12/2026'][0].type, 'M&M');
+  });
   t('attendance: report by doctor and day', () => { const r = call('attendReport', {}); assert.deepEqual(r.days, ['12/12/2026']); assert(r.rows.some(x => x.name === 'ضيف زائر')); });
 }
 

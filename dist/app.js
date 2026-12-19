@@ -2326,10 +2326,15 @@ async function viewTasks() {
 const ATT = [['present', '✓ حاضر'], ['late', '⏰ متأخر'], ['absent', '✕ غايب']];
 function attendSheet(a, starting) {
   const people = a.people.map(x => ({ name: x.name, status: x.status }));
+  const acts = (a.activities || []).map(x => Object.assign({}, x)), types = a.types || [];
+  const drawActs = () => `<div class="chk" style="margin-top:4px"><button type="button" class="chip ar ${acts.length ? '' : 'on'}" data-act="">ميتنج عادي بس</button>${types.map(t => `<button type="button" class="chip ${acts.some(x => x.type === t) ? 'on' : ''}" data-act="${esc(t)}">${acts.some(x => x.type === t) ? '✓ ' : '+ '}${esc(t)}</button>`).join('')}</div>
+    ${acts.map((x, j) => `<div class="actrow"><b>${esc(x.type)}</b><input class="inp" data-ap="${j}" list="att_docs" placeholder="المقدّم *" value="${esc(x.presenter || '')}"><input class="inp ltr" data-at="${j}" placeholder="الموضوع (اختياري)" value="${esc(x.topic || '')}"></div>`).join('')}`;
   const draw = () => people.map((x, j) => `<div class="attrow"><b class="grow">${esc(x.name)}</b><div class="seg sm">${ATT.map(([k, t]) => `<button type="button" data-ai="${j}" data-as="${k}" class="${x.status === k ? 'on ' + k : ''}">${t}</button>`).join('')}</div></div>`).join('');
   const count = () => { const p = people.filter(x => x.status === 'present' || x.status === 'late').length; return `${p} حاضر · ${people.filter(x => x.status === 'absent').length} غايب${people.some(x => !x.status) ? ' · ' + people.filter(x => !x.status).length + ' مش معلّم' : ''}`; };
   modal(`<h2>👥 حضور الميتنج</h2><div class="mut" style="font-size:12.5px">${esc(dayName(pd(a.date)))} ${esc(a.date)}${a.recorded ? ' · سجّله ' + esc(a.by) : ' · كلهم معلّمين حاضر، شيل اللي مش موجود'}</div>
-    <div class="banner" style="margin-top:8px;font-size:13px" id="att_cnt">${count()}</div>
+    <div class="lab" style="margin-top:10px">نشاط اليوم</div><div id="att_acts">${drawActs()}</div>
+    <div class="lab" style="margin-top:12px">الحضور</div>
+    <div class="banner" style="margin-top:4px;font-size:13px" id="att_cnt">${count()}</div>
     <div id="att_list" style="margin-top:6px">${draw()}</div>
     <div class="row" style="margin-top:10px;gap:8px"><input class="inp grow" id="att_new" list="att_docs" placeholder="＋ اسم مش بالقائمة (ضيف، طالب...)"><button class="btn sm b-soft" id="att_add">إضافة</button></div>
     <datalist id="att_docs">${((S.ward && S.ward.doctors) || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
@@ -2337,12 +2342,23 @@ function attendSheet(a, starting) {
     ${starting ? `<button class="btn b-ghost" style="width:100%;margin-top:8px" id="att_skip">بعدين</button>` : ''}</div>`, () => {
     const bind = () => document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { people[+b.dataset.ai].status = b.dataset.as; $('#att_list').innerHTML = draw(); $('#att_cnt').textContent = count(); bind(); });
     bind();
+    const bindActs = () => {
+      document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+        const t = b.dataset.act;
+        if (!t) acts.length = 0; else { const k = acts.findIndex(x => x.type === t); if (k >= 0) acts.splice(k, 1); else acts.push({ type: t, presenter: '', topic: '' }); }
+        $('#att_acts').innerHTML = drawActs(); bindActs();
+      });
+      document.querySelectorAll('[data-ap]').forEach(i => i.oninput = () => { acts[+i.dataset.ap].presenter = i.value; });
+      document.querySelectorAll('[data-at]').forEach(i => i.oninput = () => { acts[+i.dataset.at].topic = i.value; });
+    };
+    bindActs();
     $('#att_add').onclick = () => { const n = val('att_new').trim(); if (!n) return; if (!people.some(x => x.name.trim() === n)) people.push({ name: n, status: 'late' }); $('#att_new').value = ''; $('#att_list').innerHTML = draw(); $('#att_cnt').textContent = count(); bind(); };
     if ($('#att_skip')) $('#att_skip').onclick = () => closeModal();
     $('#att_save').onclick = async e => {
       const marked = people.filter(x => x.status);
       if (!marked.length) { toast('علّم الحضور أول'); return; }
-      await run(e.currentTarget, () => api('attendSave', { date: a.date, people: marked }));
+      const miss = acts.find(x => !String(x.presenter).trim()); if (miss) { toast('اكتب اسم مقدّم الـ ' + miss.type, true); return; }
+      await run(e.currentTarget, () => api('attendSave', { date: a.date, people: marked, activities: acts }));
       closeModal(); toast('انحفظ الحضور'); if (location.hash === '#attend') viewAttend();
     };
   });
@@ -2352,7 +2368,9 @@ async function viewAttend() {
   S.attQ = S.attQ || { from: '', to: '' };
   let rep;
   try { rep = await api('attendReport', { from: S.attQ.from, to: S.attQ.to }); } catch (e) { shell('more', `<div class="empty">${esc(e.message)}</div>`); return; }
-  const by = {}; rep.rows.forEach(r => { (by[r.name] = by[r.name] || { present: 0, late: 0, absent: 0 })[r.status]++; });
+  const by = {}; rep.rows.forEach(r => { (by[r.name] = by[r.name] || { present: 0, late: 0, absent: 0, pres: 0 })[r.status]++; });
+  const ACTS = rep.activities || {}, actTxt = d => (ACTS[d] || []).length ? ACTS[d].map(x => x.type + ': ' + x.presenter + (x.topic ? ' (' + x.topic + ')' : '')).join(' · ') : 'Morning meeting';
+  Object.keys(ACTS).forEach(d => ACTS[d].forEach(x => { const k = Object.keys(by).find(n => n.trim() === x.presenter.trim()); if (k) by[k].pres++; else by[x.presenter] = { present: 0, late: 0, absent: 0, pres: 1 }; }));
   const names = Object.keys(by).sort((x, y) => (by[y].present + by[y].late) - (by[x].present + by[x].late));
   const days = rep.days.slice().reverse();
   const html = `<div class="top"><div class="grow"><h1>حضور الميتنج</h1><div class="k">${rep.days.length} يوم مسجّل</div></div><button class="btn sm b-pri" id="att_today">👥 حضور اليوم</button></div>
@@ -2360,11 +2378,12 @@ async function viewAttend() {
     <div class="two">${field('من', 'aq_from', { type: 'date', value: dmyToIso(S.attQ.from) })}${field('لـ', 'aq_to', { type: 'date', value: dmyToIso(S.attQ.to) })}</div>
     <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm b-soft" id="aq_go">عرض</button><button class="btn sm b-ghost" id="att_csv">⬇ Excel</button><button class="btn sm b-ghost" id="att_pdf">⬇ PDF</button></div>
     <div class="secH"><b>لكل طبيب</b><span class="cnt">${names.length}</span></div>
-    <div class="card" style="overflow:auto"><table class="atttbl"><tr><th>الاسم</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>النسبة</th></tr>
-      ${names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return `<tr><td>${esc(n)}</td><td>${x.present}</td><td>${x.late}</td><td>${x.absent}</td><td><b>${t ? Math.round((x.present + x.late) * 100 / t) : 0}%</b></td></tr>`; }).join('') || '<tr><td colspan="5" class="mut">لسا ما في حضور مسجّل</td></tr>'}</table></div>
+    <div class="card" style="overflow:auto"><table class="atttbl"><tr><th>الاسم</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>النسبة</th><th>قدّم</th></tr>
+      ${names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return `<tr><td>${esc(n)}</td><td>${x.present}</td><td>${x.late}</td><td>${x.absent}</td><td><b>${t ? Math.round((x.present + x.late) * 100 / t) + '%' : '-'}</b></td><td>${x.pres || ''}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">لسا ما في حضور مسجّل</td></tr>'}</table></div>
     <div class="secH"><b>كل يوم</b></div>
     ${days.map(d => { const r = rep.rows.filter(x => x.date === d), ab = r.filter(x => x.status === 'absent'), lt = r.filter(x => x.status === 'late');
       return `<div class="card pc" data-ad="${esc(d)}" style="padding:12px;cursor:pointer"><div class="row"><b class="grow">${esc(dayName(pd(d)))} ${esc(d)}</b><span class="pill p-grn">${r.length - ab.length} حاضر</span>${ab.length ? ` <span class="pill p-red">${ab.length} غايب</span>` : ''}</div>
+        <div class="ltr" style="font-size:12.5px;margin-top:4px;color:var(--pri)">${esc(actTxt(d))}</div>
         ${ab.length ? `<div class="mut" style="font-size:12.5px;margin-top:4px">غايب: ${esc(ab.map(x => x.name).join('، '))}</div>` : ''}${lt.length ? `<div class="mut" style="font-size:12.5px">متأخر: ${esc(lt.map(x => x.name).join('، '))}</div>` : ''}</div>`; }).join('')}
     </div>`;
   shell('more', html);
@@ -2373,19 +2392,19 @@ async function viewAttend() {
   document.querySelectorAll('[data-ad]').forEach(c => c.onclick = async () => { const a = await api('attendGet', { date: c.dataset.ad }); attendSheet(a); });
   const T = { present: 'Present', late: 'Late', absent: 'Absent' };
   $('#att_csv').onclick = () => {
-    const head = ['Name'].concat(rep.days, ['Present', 'Late', 'Absent', '%']);
-    const lines = [head].concat(names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return [n].concat(rep.days.map(d => { const r = rep.rows.find(y => y.date === d && y.name === n); return r ? T[r.status] : ''; }), [x.present, x.late, x.absent, t ? Math.round((x.present + x.late) * 100 / t) + '%' : '']); }));
+    const head = ['Name'].concat(rep.days, ['Present', 'Late', 'Absent', '%', 'Presented']);
+    const lines = [head, ['Activity'].concat(rep.days.map(actTxt))].concat(names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return [n].concat(rep.days.map(d => { const r = rep.rows.find(y => y.date === d && y.name === n); return r ? T[r.status] : ''; }), [x.present, x.late, x.absent, t ? Math.round((x.present + x.late) * 100 / t) + '%' : '', x.pres || '']); }));
     const csv = '\ufeff' + lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'meeting-attendance-' + todayStr().replace(/\//g, '-') + '.csv'; a.click();
   };
   $('#att_pdf').onclick = () => {
     const w = window.open('', '_blank'); if (!w) { toast('اسمح بفتح النوافذ عشان الـ PDF'); return; }
-    const sum = names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return `<tr><td>${esc(n)}</td><td>${x.present}</td><td>${x.late}</td><td>${x.absent}</td><td>${t ? Math.round((x.present + x.late) * 100 / t) : 0}%</td></tr>`; }).join('');
-    const per = days.map(d => { const r = rep.rows.filter(x => x.date === d); return `<tr><td>${esc(d)}</td><td>${esc(r.filter(x => x.status !== 'absent').map(x => x.name + (x.status === 'late' ? ' (late)' : '')).join('، '))}</td><td>${esc(r.filter(x => x.status === 'absent').map(x => x.name).join('، '))}</td></tr>`; }).join('');
+    const sum = names.map(n => { const x = by[n], t = x.present + x.late + x.absent; return `<tr><td>${esc(n)}</td><td>${x.present}</td><td>${x.late}</td><td>${x.absent}</td><td>${t ? Math.round((x.present + x.late) * 100 / t) + '%' : '-'}</td><td>${x.pres || ''}</td></tr>`; }).join('');
+    const per = days.map(d => { const r = rep.rows.filter(x => x.date === d); return `<tr><td>${esc(d)}</td><td dir="ltr">${esc(actTxt(d))}</td><td>${esc(r.filter(x => x.status !== 'absent').map(x => x.name + (x.status === 'late' ? ' (late)' : '')).join('، '))}</td><td>${esc(r.filter(x => x.status === 'absent').map(x => x.name).join('، '))}</td></tr>`; }).join('');
     w.document.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>حضور الميتنج</title><style>body{font:13px sans-serif;margin:24px}table{border-collapse:collapse;width:100%;margin:10px 0 24px}td,th{border:1px solid #999;padding:5px 8px;text-align:right}th{background:#eef}</style></head><body>
       <h2>قسم الأنف والأذن والحنجرة · حضور الميتنج</h2><div>${esc(rep.days[0] || '')} – ${esc(rep.days[rep.days.length - 1] || '')} · ${rep.days.length} يوم</div>
-      <table><tr><th>الاسم</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>النسبة</th></tr>${sum}</table>
-      <table><tr><th>اليوم</th><th>حاضرين</th><th>غايبين</th></tr>${per}</table><script>setTimeout(function(){print()},300)<\/script></body></html>`);
+      <table><tr><th>الاسم</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>النسبة</th><th>قدّم</th></tr>${sum}</table>
+      <table><tr><th>اليوم</th><th>النشاط والمقدّم</th><th>حاضرين</th><th>غايبين</th></tr>${per}</table><script>setTimeout(function(){print()},300)<\/script></body></html>`);
     w.document.close();
   };
 }
