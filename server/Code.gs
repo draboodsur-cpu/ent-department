@@ -375,7 +375,9 @@ function countFormula_() {
   SHEET_ORDER_.forEach(function (k, i) {
     var from = 'INDEX(' + A + ',' + m(H[k]) + '+1)', to = i < SHEET_ORDER_.length - 1 ? 'INDEX(' + A + ',' + m(H[SHEET_ORDER_[i + 1]]) + '-1)' : 'INDEX(' + A + ',ROWS(' + A + '))';
     var rg = from + ':' + to;
-    vars.push(names[i] + ',IFERROR(SUMPRODUCT((' + rg + '<>"")*NOT(REGEXMATCH(' + rg + '&"","^\\s*(لا يوجد|/?عمليات|\\*+\\s*$)"))),0)');
+    // an empty section (next header right below) has no rows: without this guard the range runs backwards over both headers
+    var empty = i < SHEET_ORDER_.length - 1 ? m(H[SHEET_ORDER_[i + 1]]) + '-' + m(H[k]) + '<2' : m(H[k]) + '>=ROWS(' + A + ')';
+    vars.push(names[i] + ',IFERROR(IF(' + empty + ',0,SUMPRODUCT((' + rg + '<>"")*NOT(REGEXMATCH(' + rg + '&"","^\\s*(لا يوجد|/?عمليات|\\*+\\s*$)")))),0)');
   });
   var label = ['dept', 'new', 'shared', 'ops', 'wafd', 'trach'].map(function (k) { return '"' + L[k] + ': "&' + names[SHEET_ORDER_.indexOf(k)]; }).join('&"     |     "&');
   return '=LET(' + vars.join(',') + ',' + label + '&"     |     المجموع: "&(' + names.join('+') + '))';
