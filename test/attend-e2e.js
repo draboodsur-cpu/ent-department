@@ -15,6 +15,6 @@ const code = fs.readFileSync(__dirname + '/.admin-code', 'utf8');
   await p.goto('http://localhost:8787/gas#attend'); await p.waitForSelector('.atttbl'); await p.waitForTimeout(500);
   await p.screenshot({ path: __dirname + '/shots/m-attend-report.png', fullPage: true });
   const rows = await p.$$eval('.atttbl tr', x => x.length); const act = await p.textContent('[data-ad]');
-  console.log(stillMeet && /سجّله/.test(rec) && rows > 2 && /Case presentation: د. فاطمة/.test(act) ? 'ATTEND OK' : 'FAILED ' + JSON.stringify({ stillMeet, rec, rows }));
+  console.log(stillMeet && /سجّله/.test(rec) && rows > 2 && /Morning meeting \+ Case presentation: د. فاطمة/.test(act) ? 'ATTEND OK' : 'FAILED ' + JSON.stringify({ stillMeet, rec, rows }));
   console.log(errs.join('\n') || 'no page errors'); await b.close();
 })();

@@ -1882,7 +1882,7 @@ function attendSave_(d, u) {
   rememberDoctors_(people.map(function (x) { return String(x.name).trim(); }), u);
   var p = people.filter(function (x) { return x.status !== 'absent'; }).length;
   log_(u, 'meeting attendance', '', date + ': ' + p + ' present / ' + (people.length - p) + ' absent' + (changes.length ? ' | changed: ' + changes.join('; ') : '')
-    + (acts ? ' | activity: ' + (acts.length ? acts.map(function (x) { return x.type + ' (' + x.presenter + ')'; }).join(', ') : 'meeting only') : ''));
+    + (acts ? ' | activity: ' + (acts.length ? 'Morning meeting + ' + acts.map(function (x) { return x.type + ' (' + x.presenter + ')'; }).join(', ') : 'Morning meeting') : ''));
   return attendGet_({ date: date });
 }
 function attendReport_(d) {

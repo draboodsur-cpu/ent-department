@@ -2327,7 +2327,7 @@ const ATT = [['present', '✓ حاضر'], ['late', '⏰ متأخر'], ['absent',
 function attendSheet(a, starting) {
   const people = a.people.map(x => ({ name: x.name, status: x.status }));
   const acts = (a.activities || []).map(x => Object.assign({}, x)), types = a.types || [];
-  const drawActs = () => `<div class="chk" style="margin-top:4px"><button type="button" class="chip ar ${acts.length ? '' : 'on'}" data-act="">ميتنج عادي بس</button>${types.map(t => `<button type="button" class="chip ${acts.some(x => x.type === t) ? 'on' : ''}" data-act="${esc(t)}">${acts.some(x => x.type === t) ? '✓ ' : '+ '}${esc(t)}</button>`).join('')}</div>
+  const drawActs = () => `<div class="chk" style="margin-top:4px"><span class="chip on" style="cursor:default">✓ Morning meeting</span>${types.map(t => `<button type="button" class="chip ${acts.some(x => x.type === t) ? 'on' : ''}" data-act="${esc(t)}">${acts.some(x => x.type === t) ? '✓ ' : '+ '}${esc(t)}</button>`).join('')}</div>
     ${acts.map((x, j) => `<div class="actrow"><b>${esc(x.type)}</b><input class="inp" data-ap="${j}" list="att_docs" placeholder="المقدّم *" value="${esc(x.presenter || '')}"><input class="inp ltr" data-at="${j}" placeholder="الموضوع (اختياري)" value="${esc(x.topic || '')}"></div>`).join('')}`;
   const draw = () => people.map((x, j) => `<div class="attrow"><b class="grow">${esc(x.name)}</b><div class="seg sm">${ATT.map(([k, t]) => `<button type="button" data-ai="${j}" data-as="${k}" class="${x.status === k ? 'on ' + k : ''}">${t}</button>`).join('')}</div></div>`).join('');
   const count = () => { const p = people.filter(x => x.status === 'present' || x.status === 'late').length; return `${p} حاضر · ${people.filter(x => x.status === 'absent').length} غايب${people.some(x => !x.status) ? ' · ' + people.filter(x => !x.status).length + ' مش معلّم' : ''}`; };
@@ -2369,7 +2369,7 @@ async function viewAttend() {
   let rep;
   try { rep = await api('attendReport', { from: S.attQ.from, to: S.attQ.to }); } catch (e) { shell('more', `<div class="empty">${esc(e.message)}</div>`); return; }
   const by = {}; rep.rows.forEach(r => { (by[r.name] = by[r.name] || { present: 0, late: 0, absent: 0, pres: 0 })[r.status]++; });
-  const ACTS = rep.activities || {}, actTxt = d => (ACTS[d] || []).length ? ACTS[d].map(x => x.type + ': ' + x.presenter + (x.topic ? ' (' + x.topic + ')' : '')).join(' · ') : 'Morning meeting';
+  const ACTS = rep.activities || {}, actTxt = d => ['Morning meeting'].concat((ACTS[d] || []).map(x => x.type + ': ' + x.presenter + (x.topic ? ' (' + x.topic + ')' : ''))).join(' + ');
   Object.keys(ACTS).forEach(d => ACTS[d].forEach(x => { const k = Object.keys(by).find(n => n.trim() === x.presenter.trim()); if (k) by[k].pres++; else by[x.presenter] = { present: 0, late: 0, absent: 0, pres: 1 }; }));
   const names = Object.keys(by).sort((x, y) => (by[y].present + by[y].late) - (by[x].present + by[x].late));
   const days = rep.days.slice().reverse();
