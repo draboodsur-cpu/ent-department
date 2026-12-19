@@ -4,6 +4,7 @@ const { makeContext } = require('./gas-mock');
 const fixture = require('./fixture');
 const now = process.env.NOW ? new Date(process.env.NOW) : new Date('2026-12-12T08:30:00Z');
 const g = makeContext(fixture, { now });
+g.code_ = name => fs.readFileSync(path.join(__dirname, '../dist', name), 'utf8');   // what Bootstrap.gs gives the server (old-browser app.js path)
 const code = g.setup().split(': ')[1];
 fs.writeFileSync(__dirname + '/.admin-code', code);
 const root = path.join(__dirname, '../web');

@@ -115,7 +115,8 @@ function makeContext(fixture, opts = {}) {
       computeHmacSha256Signature: (s, k) => [...crypto.createHmac('sha256', k).update(s).digest()],
       DigestAlgorithm: { SHA_256: 'sha256' },
       getUuid: () => crypto.randomUUID(), sleep() {},
-      newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes, getContentType: () => mime })
+      newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes, getContentType: () => mime, getDataAsString: () => Buffer.from(bytes).toString('utf8') }),
+      ungzip: blob => { const out = [...require('zlib').gunzipSync(Buffer.from(blob.getBytes()))]; return { getBytes: () => out, getDataAsString: () => Buffer.from(out).toString('utf8') }; }
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; }, getAll: ks => Object.fromEntries(ks.filter(k => k in cache).map(k => [k, cache[k]])), putAll: o => { Object.assign(cache, o); } }) },

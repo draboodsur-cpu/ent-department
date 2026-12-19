@@ -22,7 +22,13 @@ if(window.DecompressionStream){new Response(new Blob([u]).stream().pipeThrough(n
 else if(window.google&&google.script&&google.script.run){google.script.run.withSuccessHandler(function(r){go(JSON.parse(r).data);}).rpc(JSON.stringify({action:'__js'}));}
 else{document.getElementById('boot').textContent='المتصفح قديم، حدّثه.';}})();</script></body></html>`;
 fs.mkdirSync(path.join(__dirname, '../dist'), { recursive: true });
-fs.writeFileSync(path.join(__dirname, '../dist/server.js'), server);
+// The bootstrap caches server.js only under 90 000 characters; past that every request re-reads it from Drive and
+// the app gets slow enough to show the "boot" error (19/12). So ship it gzip+base64 with a tiny loader (~35 KB).
+const packed = zlib.gzipSync(Buffer.from(server, 'utf8'), { level: 9 }).toString('base64');
+const loader = `(0, eval)(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode('${packed}'), 'application/x-gzip')).getDataAsString());\n`;
+if (loader.length >= 90000) throw new Error('server.js too big even gzipped: ' + loader.length);
+fs.writeFileSync(path.join(__dirname, '../dist/server.js'), loader);
+fs.writeFileSync(path.join(__dirname, '../dist/server.plain.js'), server);
 fs.writeFileSync(path.join(__dirname, '../dist/web.html'), html);
 fs.writeFileSync(path.join(__dirname, '../dist/app.js'), js + '\n//# sourceURL=app.js');
-console.log('server.js', server.length, 'web.html', html.length);
+console.log('server.js', loader.length, '(plain ' + server.length + ')', 'web.html', html.length);
