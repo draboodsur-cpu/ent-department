@@ -369,12 +369,17 @@ function viewLogin(err) {
       if (!r.ok) return viewLogin(r.error);
       S.token = r.token; S.me = r.me;
       store.setItem('ent_token', r.token); store.setItem('ent_me', JSON.stringify(r.me));
-      location.hash = '#ward'; route();
+      pinSession(); location.hash = '#ward'; route();
+      if (GAS && /iPhone|iPad|iPod/.test(navigator.userAgent)) setTimeout(() => modal(`<h2>📌 عشان ما يطلب الكود كل مرة</h2>
+        <div style="font-size:14px;line-height:1.8">الآيفون بيمسح تسجيل الدخول لما تفتح البرنامج من رابط واتساب. افتحه من <b>أيقونة على الشاشة الرئيسية</b>:<br>
+        1. اضغط زر المشاركة <b>⬆︎</b> تحت بـ Safari.<br>2. اختار <b>"إضافة إلى الشاشة الرئيسية" (Add to Home Screen)</b>.<br>3. من هلأ افتح البرنامج من الأيقونة، وبيفتح على طول بدون كود.</div>
+        <div class="mut" style="font-size:12px;margin-top:8px">الأيقونة خاصة فيك، لا تبعتها لحدا.</div>
+        <div class="foot"><button class="btn b-pri" style="width:100%" onclick="document.getElementById('ov').remove()">تمام</button></div>`), 800);
     } catch (e2) { viewLogin('ما في اتصال بالخادم'); }
   };
 }
 function logout(silent) {
-  S.token = ''; S.me = null; store.removeItem('ent_token'); store.removeItem('ent_me');
+  S.token = ''; S.me = null; store.removeItem('ent_token'); store.removeItem('ent_me'); pinSession();
   if (!silent) { location.hash = ''; }
   viewLogin();
 }
@@ -2134,5 +2139,14 @@ setInterval(async () => {
 }, 60000);
 if (!GAS && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 offBar(); flushQueue();
-route();
+/* iPhone Safari wipes the storage of the Apps Script frame, so the code was asked on every open (19/12). After login the
+   session also goes into the page address (?t=...): bookmarking / "Add to Home Screen" keeps the doctor signed in. */
+function pinSession() { try { if (GAS && google.script.history) google.script.history.replace(null, S.token ? { t: S.token } : {}); } catch (e) {} }
+if (GAS && google.script.url && !S.token) {
+  google.script.url.getLocation(async loc => {
+    const t = loc && loc.parameter && loc.parameter.t;
+    if (t) { S.token = t; store.setItem('ent_token', t); try { await loadWard(true); } catch (e) {} }
+    route();
+  });
+} else { route(); if (S.token) pinSession(); }
 })();

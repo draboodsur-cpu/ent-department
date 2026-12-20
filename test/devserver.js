@@ -19,7 +19,7 @@ http.createServer((req, res) => {
   }
   let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
   if (p === '/gas') {
-    const shim = `<script>window.google={script:{run:(function mk(ok,fail){return {withSuccessHandler:f=>mk(f,fail),withFailureHandler:f=>mk(ok,f),rpc:b=>fetch('/api',{method:'POST',body:b}).then(r=>r.text()).then(ok,fail)};})()}};</script>`;
+    const shim = `<script>window.google={script:{run:(function mk(ok,fail){return {withSuccessHandler:f=>mk(f,fail),withFailureHandler:f=>mk(ok,f),rpc:b=>fetch('/api',{method:'POST',body:b}).then(r=>r.text()).then(ok,fail)};})(),url:{getLocation:cb=>setTimeout(()=>cb({parameter:Object.fromEntries(new URLSearchParams(location.search))}),0)},history:{replace:(st,p)=>history.replaceState(null,'','?'+new URLSearchParams(p||{})+location.hash)}}};</script>`;
     const html = fs.readFileSync(path.join(__dirname, '../dist/web.html'), 'utf8').replace('%%URL%%', 'http://localhost/gas').replace('<script>window.ENT_URL', shim + '<script>window.ENT_URL');
     res.writeHead(200, { 'content-type': 'text/html' }); return res.end(html);
   }
