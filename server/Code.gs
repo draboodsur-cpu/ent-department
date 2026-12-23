@@ -1852,13 +1852,19 @@ function saveActivities_(date, acts, u) {
   rememberDoctors_(acts.map(function (x) { return x.presenter; }), u);
   return acts;
 }
-function attendRoster_() { return doctors_().filter(function (n) { return n !== CFG.WAFD_SURGEON; }); }
+// only the department members who have an app account (names typed by hand elsewhere are not on the list; Dr. Abood 23/12)
+function attendRoster_() { return rows_(CFG.USERS).filter(function (x) { return String(x.active) === 'true'; }).map(function (x) { return String(x.name).trim(); }); }
+// his order (23/12): Dr. Yaser, Dr. Haitham, Dr. Al-Lahham, Dr. Abdalhadi, Kullab, Abu Hilal, then everyone else as listed
+var ATTEND_ORDER_ = [/ياسر/, /هيثم/, /اللحام/, /عبد ?الهادي/, /كلاب/, /هلال/];
+function attendRank_(n) { for (var i = 0; i < ATTEND_ORDER_.length; i++) if (ATTEND_ORDER_[i].test(n)) return i; return ATTEND_ORDER_.length; }
 function attendGet_(d) {
   var date = longDate_(d.date || today_());
   var rows = attendRows_().filter(function (x) { return x.date === date; });
   var seen = {}, people = [];
   rows.forEach(function (x) { seen[docKey_(x.name)] = 1; people.push({ name: x.name, status: x.status }); });
   attendRoster_().forEach(function (n) { if (!seen[docKey_(n)]) people.push({ name: n, status: rows.length ? '' : 'present' }); });
+  var roster = attendRoster_(), pos = function (n) { var k = roster.indexOf(n); return k < 0 ? 999 : k; };
+  people.sort(function (a, b) { return attendRank_(a.name) - attendRank_(b.name) || pos(a.name) - pos(b.name); });
   var md = meetDays_()[date];
   return { date: date, recorded: rows.length > 0, by: rows.length ? rows[0].by : '', at: rows.length ? rows[0].at : '', people: people,
     activities: md ? md.activities : [], types: ACT_TYPES_ };
