@@ -2474,9 +2474,30 @@ async function viewMistakes() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'recording-mistakes-' + todayStr().replace(/\//g, '-') + '.csv'; a.click();
   };
 }
+/* iPhone users (old iOS especially) keep losing the session: a personal link with the code inside opens the app signed in.
+   Opened in Safari and saved with "Add to Home Screen", the icon keeps that link (25/12). */
+function viewMyLink() {
+  const base = String(window.ENT_URL || '').indexOf('http') === 0 ? window.ENT_URL : location.href.split(/[?#]/)[0];
+  const link = base + '?t=' + encodeURIComponent(S.token || '');
+  shell('more', `<div class="top"><h1>رابطي الشخصي</h1></div><div class="pad">
+    <div class="card" style="padding:14px;line-height:1.9;font-size:14px">
+      <b>إذا الآيفون بيطلب الكود كل مرة:</b><br>
+      1. امسح أيقونة البرنامج القديمة عن الشاشة الرئيسية، إذا في.<br>
+      2. انسخ الرابط تحت، والصقه بـ <b>Safari</b> نفسه (مش جوا الواتساب)، وافتحه.<br>
+      3. بيفتح البرنامج بدون كود. اضغط زر المشاركة <b>⬆︎</b> ← <b>"إضافة إلى الشاشة الرئيسية"</b>.<br>
+      4. من هلأ افتح البرنامج من هاي الأيقونة بس.</div>
+    <div class="card" style="padding:14px"><div class="ltr" id="ml_link" style="font-size:12px;word-break:break-all;user-select:all">${esc(link)}</div>
+      <button class="btn b-pri" style="width:100%;margin-top:10px" id="ml_copy">📋 نسخ الرابط</button></div>
+    <div class="banner amb" style="font-size:12.5px">الرابط فيه كود دخولك. لا تبعته لحدا، وإذا انبعت بالغلط اطلب من الأدمن كود جديد.</div></div>`);
+  $('#ml_copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); toast('انتسخ الرابط'); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('#ml_link')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); try { document.execCommand('copy'); toast('انتسخ الرابط'); } catch (e2) { toast('اضغط مطوّل على الرابط وانسخه', true); } }
+  };
+}
 function viewMore() {
   shell('more', `<div class="top"><h1>المزيد</h1></div><div class="pad">
     ${[['#db', ICON.db, 'الأرشيف والأبحاث', 'بحث، ترتيب، تصنيف، قوائم دراسات، تنزيل Excel'], ['#tasks', ICON.task, 'المهام', 'مهام الاجتماع للمقيمين'], ['#attend', ICON.meet, 'حضور الميتنج', 'مين حضر كل يوم، تعديل، تنزيل Excel و PDF'], ['#admit', ICON.pts, 'دخول جديد', ''],
+      ['#mylink', ICON.admin, 'رابطي الشخصي (للآيفون)', 'رابط بيفتح البرنامج بدون كود، للأيقونة على الشاشة الرئيسية'],
       ...(S.me.role === 'admin' ? [['#mistakes', ICON.admin, 'أغلاط التسجيل', 'مين غلط بإيش، للإدارة بس'], ['#admin', ICON.admin, 'الإدارة', 'أكواد الدخول وسجل التعديلات']] : []), ['#logout', ICON.admin, 'تسجيل خروج', S.me.name]]
       .map(([h, i, t, s]) => `<a class="card pc row" href="${h}" style="color:var(--ink)"><span style="color:var(--pri)">${i}</span><div class="grow"><b>${t}</b><div class="mut" style="font-size:12px">${esc(s)}</div></div><span class="mut">${document.documentElement.dir === 'ltr' ? '›' : '‹'}</span></a>`).join('')}
     <div class="card" style="padding:14px"><b>اللغة</b> <span class="mut" style="font-size:12px">· Language</span>${langSwitch()}</div></div>`);
@@ -2538,6 +2559,7 @@ function route() {
   if (v === 'tasks') return viewTasks();
   if (v === 'attend') return viewAttend();
   if (v === 'mistakes') return viewMistakes();
+  if (v === 'mylink') return viewMyLink();
   if (v === 'admin') return viewAdmin();
   if (v === 'more') return viewMore();
   if (v === 'logout') return logout();
