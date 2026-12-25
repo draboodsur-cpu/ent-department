@@ -1273,6 +1273,12 @@ function categories() {
 
 /* ----------------------------------------------------------- admission */
 const ADM = { step: 1, d: {} };
+// A department admission typed before 10 AM is usually last night's patient (Hanan Abu Zaid, 25/12): default DOA to yesterday.
+function earlyNew(d) { return !['ops', 'wafd', 'trach'].includes(d.section) && new Date().getHours() < 10; }
+function defaultDoa(d) {
+  if (!earlyNew(d)) return todayStr();
+  const y = today(); y.setDate(y.getDate() - 1); return fmt(y);
+}
 function viewAdmit() {
   if (!S.ward) { loadWard().then(viewAdmit).catch(e => toast(e.message, true)); shell('ward', '<div class="spin"></div>'); return; }
   const d = ADM.d, st = ADM.step;
@@ -1289,7 +1295,8 @@ function viewAdmit() {
       <div class="two">${field('رقم الهوية', 'a_nid', { value: d.nid, mode: 'numeric', req: true })}${field('الجوال', 'a_mobile', { value: d.mobile, mode: 'tel', req: true })}</div>
       <div class="two">${field('تاريخ الميلاد', 'a_dob', { value: d.dob, ph: 'سنة أو تاريخ' })}${field('القسم / الغرفة', 'a_ward', { req: true, value: d.ward, list: 'wards' })}</div>
       <datalist id="wards">${[...new Set(S.ward.patients.map(p => p.cells[K.WARD]).filter(Boolean).concat(['جراحة رجال', 'جراحة حريم', 'جراحة ميداني', 'أطفال', 'ICU', 'عناية متوسطة', 'PICU', 'NICU']))].map(w => `<option value="${esc(w)}">`).join('')}</datalist>
-      <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || todayStr()), req: true })}${docPicker('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
+      <div class="two">${field('تاريخ الدخول', 'a_doa', { type: 'date', value: dmyToIso(d.doa || defaultDoa(d)), req: true })}${docPicker('أدخله', 'a_by', { value: d.admittedBy || (S.me && S.me.name), req: true })}</div>
+      ${!d.doa && new Date().getHours() < 10 ? '<div id="a_doahint" class="muted small' + (earlyNew(d) ? '' : ' hide') + '">قبل الساعة 10 الصبح: تاريخ الدخول مكتوب امبارح، لأنه غالباً المريض دخل بالليل. إذا دخل اليوم الصبح، غيّره.</div>' : ''}
       <div id="a_opw" class="${['ops', 'wafd'].includes(d.section) ? '' : 'hide'}"><div class="two">${field('تاريخ العملية', 'a_opdate', { type: 'date', value: dmyToIso(d.opDate || ''), req: true })}${field('العملية', 'a_opname', { ltr: true, value: d.opName, req: true, ph: 'FESS' })}</div></div>`;
   } else if (st === 2) {
     body = `<div class="stephead">① البيانات السريرية</div>
@@ -1323,7 +1330,7 @@ function viewAdmit() {
     if (g('a_doa') !== undefined) d.doa = isoToDmy(g('a_doa'));
     if (g('a_opdate') !== undefined) d.opDate = g('a_opdate') ? isoToDmy(g('a_opdate')) : '';
   };
-  document.querySelectorAll('#a_sec [data-s]').forEach(b => b.onclick = () => { collect(); d.section = b.dataset.s; document.querySelectorAll('#a_sec [data-s]').forEach(x => x.classList.toggle('on', x === b)); $('#a_opw').classList.toggle('hide', !['ops', 'wafd'].includes(d.section)); });
+  document.querySelectorAll('#a_sec [data-s]').forEach(b => b.onclick = () => { collect(); const auto = !d.doaTouched && $('#a_doa') && isoToDmy($('#a_doa').value) === defaultDoa(d); d.section = b.dataset.s; if (auto) { $('#a_doa').value = dmyToIso(defaultDoa(d)); d.doa = defaultDoa(d); } if ($('#a_doahint')) $('#a_doahint').classList.toggle('hide', !earlyNew(d)); document.querySelectorAll('#a_sec [data-s]').forEach(x => x.classList.toggle('on', x === b)); $('#a_opw').classList.toggle('hide', !['ops', 'wafd'].includes(d.section)); });
   if ($('#wlbtn')) $('#wlbtn').onclick = () => { collect(); waitlistPicker(); };
   if ($('#a_name')) $('#a_name').onblur = () => checkPrevious(val('a_name'), val('a_nid'));
   $('#a_x').onclick = () => { ADM.step = 1; ADM.d = {}; };
