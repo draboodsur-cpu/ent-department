@@ -82,6 +82,9 @@ t('operation writes O, K, biopsy list', () => {
   const bx = g.__books[SID].sheets['PENDING BIOPSY'].data; assert.equal(bx[bx.length - 1][0], 'سلمى عادل'); assert.equal(bx[bx.length - 1][8], 'Pending');
 });
 call('operation', { id: W.patients.find(p => p.cells[0] === 'علاء محمد درويش').id, date: '11/12/2026', surgeon: 'Dr. Shihab', procedures: ['Bilateral FESS', 'Concha bullosa trimming'], biopsy: false });
+{ const tr = call('admit', { name: 'عبد الله تجربة', age: '11', dx: 'Fracture of cervical spine [ICD-10 S12.9]', nid: '400000077', mobile: '0599000077', meds: 'x', ward: 'ICU', plan: 'Tracheostomy', section: 'new' });
+  call('operation', { id: tr.id, date: '12/12/2026', surgeon: 'د. عبد الهادي صيام', procedures: ['Tracheostomy (ICD-9 31.1)'], biopsy: false });
+  t('recording a tracheostomy moves the case under Tracheostomy cases', () => { const n = names(); assert(n.indexOf('عبد الله تجربة') > n.indexOf('Tracheostomy cases')); }); }
 t('waitlist marked Done with M/D/Y date', () => {
   const wl = g.__books[WID].sheets['Form Responses 1'].data; const r = wl.find(r => r[1] === 'علاء محمد درويش');
   assert.equal(r[10], 'Done'); assert.equal(r[11], '12/11/2026');

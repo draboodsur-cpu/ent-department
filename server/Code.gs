@@ -883,6 +883,10 @@ function operation_(d, u) {
   if (m.waitlistRow || f.section === 'wafd' || f.section === 'ops') { try { markWaitlistDone_(f.cells, d.date, m.waitlistRow, f.section === 'wafd' ? d.surgeon : 'القسم'); } catch (e) { log_(u, 'waitlist mark failed', f.name, String(e)); } }
   try { rememberDoctors_([d.surgeon].concat(String(d.assistant || '').split(/[,،]/)), u); } catch (e) {}
   log_(u, 'operation', f.name, line);
+  // A tracheostomy case belongs under Tracheostomy cases (Abdullah Awad, 25/12: recorded as a new admission)
+  if (f.section !== 'trach' && procs.some(function (x) { return /trach[e]?ostomy/i.test(x) && !/clos|decann|change|revision of trach/i.test(x); })) {
+    try { moveRow_(d.id, 'trach'); log_(u, 'moved', f.name, f.section + ' -> trach (tracheostomy recorded)'); } catch (e) { log_(u, 'move to trach failed', f.name, String(e)); }
+  }
   return true;
 }
 
