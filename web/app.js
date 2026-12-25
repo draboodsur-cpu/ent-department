@@ -280,6 +280,7 @@ function dutiesOf(p) {
     notesOf(c[K.PROGRESS]).slice(0, 6).forEach(n => {
       const m = n.match(/^\d{1,2}\/\d{1,2}\/\d{4}/); if (!m) return;
       const od = opMentionDate(n.slice(m[0].length), m[0]);
+      if (od === 'past') return; // "a case of X who underwent Y" = an earlier operation, not a new one
       if (od && !opRecordedOn(p, od) && !seen.has(fmt(od))) { seen.add(fmt(od)); out.push({ t: 'الملاحظة بتقول انعملت عملية ' + od.getDate() + '/' + (od.getMonth() + 1) + ' وهي مش مسجلة', red: true, a: [['op@' + fmt(od), '✓ سجّل العملية']] }); }
     });
   }
@@ -715,7 +716,15 @@ function opMentionDate(text, noteDate) {
   if (/\b(for|planned|plan|scheduled|tomorrow|booked|candidate)\b[^.]{0,30}\b(fess|operation|surgery|septoplasty|tonsillectomy|tracheostomy|bronchoscopy)/i.test(t) && !/\b(underwent|day 0 post|done under)/i.test(t)) return null;
   const m = t.match(/\b(\d{1,2})(st|nd|rd|th) (post[- ]?op(erative)? )?day post\b|\b(\d{1,2})(st|nd|rd|th) day post[- ]?op|\bday (\d{1,2}) post\b/i);
   if (m) { const n = +(m[1] || m[5] || m[7]); return n >= 0 && n < 30 ? new Date(nd.getTime() - n * 86400000) : null; }
-  if (/\b(underwent|day 0 post|post[- ]?op(erative)?ly|was operated|operated today|done under (g\.?a|l\.?a|general|local)|under g\.?a\.? (was )?done|intra-?op(erative)? findings?)\b/i.test(t)) return nd;
+  if (/\b(underwent|day 0 post|post[- ]?op(erative)?ly|was operated|operated today|done under (g\.?a|l\.?a|general|local)|under g\.?a\.? (was )?done|intra-?op(erative)? findings?)\b/i.test(t)) {
+    // "who underwent I&D 2 days ago" / "yesterday": the operation was before the note's day
+    const W = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+    const r = t.match(/\b(\d{1,2}|one|two|three|four|five|six|seven) days? ago\b/i);
+    if (r) { const n = W[r[1].toLowerCase()] || +r[1]; return n < 30 ? new Date(nd.getTime() - n * 86400000) : null; }
+    if (/\byesterday\b/i.test(t)) return new Date(nd.getTime() - 86400000);
+    if (/\bwho underwent\b/i.test(t) && !/\btoday\b/i.test(t)) return 'past';
+    return nd;
+  }
   return null;
 }
 function opRecordedOn(p, d) {
@@ -817,7 +826,7 @@ function noteSheet(p, forDate) {
       const ndate = isoToDmy(val('n_date')), ntext = val('n_text');
       await run(e.currentTarget, () => api('note', { id: p.id, date: ndate, text: ntext, planUpdate: val('n_plan'), labs: val('n_labs'), imaging: val('n_img'), culture: val('n_cul'), cultureSent: /sent/i.test(val('n_cul')), by: val('n_by'), medsAdd, medsStop, medsChange }));
       const od = opMentionDate(ntext, ndate);
-      if (od && p.section !== 'trach' && !opRecordedOn(p, od)) {
+      if (od && od !== 'past' && p.section !== 'trach' && !opRecordedOn(p, od)) {
         closeModal(); toast('انحفظت الملاحظة'); await loadWard(true);
         const q = P(p.id) || p, ods = fmt(od);
         modal(`<h2>انعملت عملية؟</h2><div style="font-size:14px;margin-top:6px">الملاحظة بتقول إنه ${esc(q.cells[K.NAME])} انعملتله عملية بتاريخ <b>${esc(ods)}</b>، بس العملية مش مسجلة بالبرنامج.</div>
