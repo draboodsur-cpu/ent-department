@@ -470,6 +470,14 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     t('mistakes: resident cannot see them', () => assert.equal(g.call('mistakes', {}, L2.token).ok, false));
     call('mistakeDel', { id: m.id });
     t('mistakes: delete', () => assert.equal(call('mistakes', {}).rows.length, 0)); }
+  { // his rule 25/12: no note for yesterday by 14:00 -> recorded on the R1 on call yesterday, once
+    const b = g.__books[SID], yT = g.parseDate_(g.today_()) - 864e5, y = new Date(yT), Y = y.getDate() + '/' + (y.getMonth() + 1) + '/' + y.getFullYear();
+    b.sheets['APP_DUTY'] = new (b.sheets['INPATIENT'].constructor)('APP_DUTY', [['date', 'r1', 'oncall'], [Y, 'د علي الطويل', 'د جهاد فارس | د علي الطويل']], 3);
+    const added = g.autoNoteMistakes_(true);
+    t('missing note: recorded on yesterday\'s R1', () => { assert(added.length > 0); const r = call('mistakes', {}).rows.filter(x => x.type === 'ملاحظة يومية ناقصة'); assert.equal(r.length, added.length); assert(r.every(x => x.resident === 'د علي الطويل' && x.date === Y)); });
+    t('missing note: trach cases and patients admitted yesterday are skipped', () => { const w = call('ward', {}).patients; added.forEach(a => { const p = w.find(q => q.cells[0] === a.split(' → ')[0]); assert(p && p.section !== 'trach' && g.parseDate_(p.cells[6]) < yT); }); });
+    t('missing note: not recorded twice', () => { assert.equal(g.autoNoteMistakes_(true).length, 0); });
+  }
 }
 
 console.log(`\n${n} tests passed`);

@@ -1322,7 +1322,45 @@ function bgTick_() {
   var cc = CacheService.getScriptCache(), hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
   if (hm >= '06:00' && hm <= '23:00' && !cc.get('wafdsync')) maybeSyncWafd_();
   if (!cc.get('integ')) { cc.put('integ', '1', 1800); try { archiveIntegrity_(); } catch (e) {} }
+  if (hm >= '14:00') { try { autoNoteMistakes_(); } catch (e) { try { log_({ name: 'تلقائي' }, 'error', '', 'note mistakes: ' + e); } catch (e2) {} } }
   PropertiesService.getScriptProperties().setProperty('BG_LAST', String(Date.now()));
+}
+
+/* His rule 25/12: a patient with no daily note for day D is flagged until 14:00 of D+1. After that the alert goes away
+   and the miss is recorded on the mistakes page against the first-year resident(s) on call on D (hidden tab APP_DUTY,
+   copied from the residency app roster: date | r1 | oncall). Once a day; each patient/day is recorded once. */
+function dutyOf_(dmy) {
+  var sh = ss_().getSheetByName('APP_DUTY'); if (!sh || sh.getLastRow() < 2) return null;
+  var t = parseDate_(dmy), hit = null;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getDisplayValues().forEach(function (r) { if (parseDate_(r[0]) === t) hit = r; });
+  if (!hit) return null;
+  var sp = function (v) { return String(v || '').split('|').map(function (x) { return x.trim(); }).filter(String); };
+  return { r1: sp(hit[1]), oncall: sp(hit[2]) };
+}
+function autoNoteMistakes_(force) {
+  var p = PropertiesService.getScriptProperties(), t = today_();
+  if (!force && p.getProperty('NOTE_MISTAKES') === t) return [];
+  var dT = parseDate_(t) - 864e5, D = Utilities.formatDate(new Date(dT), CFG.TZ, 'dd/MM/yyyy');
+  var duty = dutyOf_(D);
+  var who = duty ? (duty.r1.length ? duty.r1 : duty.oncall) : [];
+  if (!who.length) who = ['غير معروف (ما في جدول مناوبات لهاد اليوم)'];
+  var have = {}; mistakeRows_().forEach(function (x) { have[x.id] = 1; });
+  var data = readInpatient_(), added = [], sh = mistakeSheet_();
+  data.rows.forEach(function (x) {
+    if (x.type !== 'patient' || x.section === 'trach') return;
+    var doa = parseDate_(x.cells[C.DOA - 1]); if (!doa || doa >= dT) return;
+    var dated = splitNotes_(x.cells[C.PROGRESS - 1]).some(function (n) { var m = n.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m && parseDate_(m[0]) === dT; });
+    if (dated) return;
+    who.forEach(function (r, k) {
+      var id = 'an' + x.id + D.replace(/\//g, '') + k;
+      if (have[id]) return;
+      sh.appendRow([id, longDate_(D), r, x.cells[0], 'ملاحظة يومية ناقصة', 'ما انكتبت ملاحظة ' + shortDate_(D) + ' لحد الساعة 2 الظهر ' + shortDate_(t) + (duty && duty.r1.length > 1 ? ' (مناوبين سنة أولى: ' + duty.r1.join('، ') + ')' : ''), 'تلقائي', now_()]);
+      have[id] = 1; added.push(x.cells[0] + ' → ' + r);
+    });
+  });
+  p.setProperty('NOTE_MISTAKES', t);
+  if (added.length) log_({ name: 'تلقائي' }, 'mistake', '', 'missing note ' + D + ': ' + added.join('; '));
+  return added;
 }
 function bgActive_() { var t = Number(PropertiesService.getScriptProperties().getProperty('BG_LAST') || 0); return Date.now() - t < 40 * 60000; }
 function ensureBgTrigger_() {

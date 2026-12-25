@@ -291,9 +291,10 @@ function dutiesOf(p) {
   if (doa && g !== 'trach') {
     const have = new Set(notesOf(c[K.PROGRESS]).map(n => { const m = n.match(/^\d{1,2}\/\d{1,2}\/\d{4}/); const d = m ? pd(m[0]) : null; return d ? fmt(d) : ''; }));
     const miss = [];
-    for (let k = 10; k >= 1; k--) { const d = new Date(t.getTime() - k * 86400000); if (d > doa && !have.has(fmt(d))) miss.push(d); }
+    // his rule 25/12: yesterday's missing note shows until 14:00 today; after that it goes to the mistakes page (on the R1 on call)
+    if (now.getHours() < 14) { const d = new Date(t.getTime() - 86400000); if (d > doa && !have.has(fmt(d))) miss.push(d); }
     const dm = d => d.getDate() + '/' + (d.getMonth() + 1);
-    if (miss.length) out.push({ t: 'ناقصة ملاحظة ' + (miss.length === 1 ? 'يوم ' : 'الأيام: ') + miss.map(dm).join('، '), red: true, a: miss.slice(-4).map(d => ['note@' + fmt(d), '✎ ' + dm(d)]) });
+    if (miss.length) out.push({ t: 'ناقصة ملاحظة يوم ' + miss.map(dm).join('، ') + '، اكتبها قبل الساعة 2 وإلا بتنسجل غلط على المناوب', red: true, a: miss.slice(-4).map(d => ['note@' + fmt(d), '✎ ' + dm(d)]) });
   }
   if (!out.some(x => x.a.some(a => a[0] === 'note' || a[0] === 'dis')) && !noteToday && (g === 'dept' || g === 'shared' || g === 'done') && now.getHours() >= 11) {
     if (doa && daysBetween(doa, t) >= 1) out.push({ t: 'ما انكتبت ملاحظة اليوم', a: [['note', '✎ اكتب']] });
