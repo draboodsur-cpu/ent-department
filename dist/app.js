@@ -2420,10 +2420,55 @@ async function viewAttend() {
     w.document.close();
   };
 }
+// Admin-only: recording mistakes per resident (Dr. Abood 25/12)
+async function viewMistakes() {
+  shell('more', '<div class="spin"></div>');
+  S.misQ = S.misQ || { from: '', to: '' };
+  let rep;
+  try { rep = await api('mistakes', { from: S.misQ.from, to: S.misQ.to }); } catch (e) { shell('more', `<div class="empty">${esc(e.message)}</div>`); return; }
+  const by = {}; rep.rows.forEach(r => { const x = by[r.resident] = by[r.resident] || { n: 0, t: {} }; x.n++; x.t[r.type] = (x.t[r.type] || 0) + 1; });
+  const names = Object.keys(by).sort((a, b) => by[b].n - by[a].n);
+  const pts = [...new Set(((S.ward && S.ward.patients) || []).map(p => p.cells[0]).filter(Boolean))];
+  const html = `<div class="top"><div class="grow"><h1>أغلاط التسجيل</h1><div class="k">للإدارة بس · ${rep.rows.length} غلط</div></div></div>
+    <div class="pad">
+    <div class="card" style="padding:12px"><b>+ سجّل غلط</b>
+      <div class="two">${field('المقيم', 'mi_res', { type: 'select', options: [['', '—']].concat(rep.residents.map(n => [n, n])), req: true })}${field('التاريخ', 'mi_date', { type: 'date', value: dmyToIso(todayStr()), req: true })}</div>
+      <div class="two">${field('المريض', 'mi_pt', { list: 'mi_pts', ph: 'اختياري' })}${field('نوع الغلط', 'mi_type', { type: 'select', options: [['', '—']].concat(rep.types.map(n => [n, n])), req: true })}</div>
+      <datalist id="mi_pts">${pts.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${field('التفاصيل', 'mi_det', { type: 'textarea', ph: 'شو صار بالزبط' })}
+      <button class="btn b-pri" id="mi_save" style="margin-top:8px">حفظ</button></div>
+    <div class="two" style="margin-top:12px">${field('من', 'mq_from', { type: 'date', value: dmyToIso(S.misQ.from) })}${field('لـ', 'mq_to', { type: 'date', value: dmyToIso(S.misQ.to) })}</div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm b-soft" id="mq_go">عرض</button><button class="btn sm b-ghost" id="mi_csv">⬇ Excel</button></div>
+    <div class="secH"><b>لكل مقيم</b><span class="cnt">${names.length}</span></div>
+    ${names.length ? `<div class="card" style="overflow:auto"><table class="atttbl"><tr><th>المقيم</th><th>العدد</th><th>الأنواع</th></tr>
+      ${names.map(n => `<tr><td>${esc(n)}</td><td><b>${by[n].n}</b></td><td style="font-size:12.5px">${esc(Object.keys(by[n].t).map(k => k + (by[n].t[k] > 1 ? ' ×' + by[n].t[k] : '')).join('، '))}</td></tr>`).join('')}</table></div>` : '<div class="empty">ما في أغلاط مسجلة بهالفترة</div>'}
+    <div class="secH"><b>كل الأغلاط</b></div>
+    ${rep.rows.map(r => `<div class="card" style="padding:12px"><div class="row"><b class="grow">${esc(r.resident)}</b><span class="pill p-red">${esc(r.type)}</span></div>
+      <div class="mut" style="font-size:12.5px;margin-top:4px">${esc(dayName(pd(r.date)))} ${esc(r.date)}${r.patient ? ' · ' + esc(r.patient) : ''} · سجّله ${esc(r.by)}</div>
+      ${r.details ? `<div style="font-size:13px;margin-top:4px">${esc(r.details)}</div>` : ''}
+      <button class="btn sm b-ghost" data-mdel="${esc(r.id)}" style="color:#b91c1c;margin-top:6px">حذف</button></div>`).join('')}
+    </div>`;
+  shell('more', html);
+  $('#mq_go').onclick = () => { S.misQ = { from: val('mq_from') ? isoToDmy(val('mq_from')) : '', to: val('mq_to') ? isoToDmy(val('mq_to')) : '' }; viewMistakes(); };
+  $('#mi_save').onclick = async e => {
+    if (!val('mi_res') || !val('mi_type')) { toast('اختار المقيم ونوع الغلط'); return; }
+    await run(e.currentTarget, () => api('mistakeAdd', { resident: val('mi_res'), date: isoToDmy(val('mi_date')), patient: val('mi_pt'), type: val('mi_type'), details: val('mi_det') }));
+    toast('انسجل'); viewMistakes();
+  };
+  document.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async e => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟ اضغط كمان مرة'; return; }
+    await run(e.currentTarget, () => api('mistakeDel', { id: b.dataset.mdel })); toast('انحذف'); viewMistakes();
+  });
+  $('#mi_csv').onclick = () => {
+    const lines = [['Date', 'Resident', 'Patient', 'Mistake', 'Details', 'Recorded by']].concat(rep.rows.map(r => [r.date, r.resident, r.patient, r.type, r.details, r.by]));
+    const csv = '\ufeff' + lines.map(l => l.map(v => '"' + String(v || '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'recording-mistakes-' + todayStr().replace(/\//g, '-') + '.csv'; a.click();
+  };
+}
 function viewMore() {
   shell('more', `<div class="top"><h1>المزيد</h1></div><div class="pad">
     ${[['#db', ICON.db, 'الأرشيف والأبحاث', 'بحث، ترتيب، تصنيف، قوائم دراسات، تنزيل Excel'], ['#tasks', ICON.task, 'المهام', 'مهام الاجتماع للمقيمين'], ['#attend', ICON.meet, 'حضور الميتنج', 'مين حضر كل يوم، تعديل، تنزيل Excel و PDF'], ['#admit', ICON.pts, 'دخول جديد', ''],
-      ...(S.me.role === 'admin' ? [['#admin', ICON.admin, 'الإدارة', 'أكواد الدخول وسجل التعديلات']] : []), ['#logout', ICON.admin, 'تسجيل خروج', S.me.name]]
+      ...(S.me.role === 'admin' ? [['#mistakes', ICON.admin, 'أغلاط التسجيل', 'مين غلط بإيش، للإدارة بس'], ['#admin', ICON.admin, 'الإدارة', 'أكواد الدخول وسجل التعديلات']] : []), ['#logout', ICON.admin, 'تسجيل خروج', S.me.name]]
       .map(([h, i, t, s]) => `<a class="card pc row" href="${h}" style="color:var(--ink)"><span style="color:var(--pri)">${i}</span><div class="grow"><b>${t}</b><div class="mut" style="font-size:12px">${esc(s)}</div></div><span class="mut">${document.documentElement.dir === 'ltr' ? '›' : '‹'}</span></a>`).join('')}
     <div class="card" style="padding:14px"><b>اللغة</b> <span class="mut" style="font-size:12px">· Language</span>${langSwitch()}</div></div>`);
   bindLang();
@@ -2483,6 +2528,7 @@ function route() {
   if (v === 'db') return viewDb();
   if (v === 'tasks') return viewTasks();
   if (v === 'attend') return viewAttend();
+  if (v === 'mistakes') return viewMistakes();
   if (v === 'admin') return viewAdmin();
   if (v === 'more') return viewMore();
   if (v === 'logout') return logout();

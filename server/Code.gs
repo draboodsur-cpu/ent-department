@@ -56,7 +56,8 @@ var APP_TABS = {
   APP_META: ['patient', 'json', 'updated'],
   APP_BACKUP: ['time', 'patient', 'name', 'dbRow', 'json'],
   APP_ATTEND: ['date', 'name', 'status', 'by', 'at'],
-  APP_MEETDAY: ['date', 'activities', 'by', 'at']
+  APP_MEETDAY: ['date', 'activities', 'by', 'at'],
+  APP_MISTAKES: ['id', 'date', 'resident', 'patient', 'type', 'details', 'by', 'at']
 };
 
 /* ------------------------------------------------------------------ setup */
@@ -142,7 +143,7 @@ function handle_(body) {
     if (!fn) return { ok: false, error: 'unknown action' };
     // the same save sent twice within 2 minutes (double tap, retry after a slow network) is done only once
     var dk = null, cache = null;
-    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup|syncWafd|rollover|attendGet|attendReport)$/.test(req.action)) {
+    if (!/^(ward|database|biopsies|waitlist|image|images|lists|tasks|users|log|me|setup|syncWafd|rollover|attendGet|attendReport|mistakes)$/.test(req.action)) {
       try {
         cache = CacheService.getScriptCache();
         dk = 'rq_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, user.id + '|' + req.action + '|' + JSON.stringify(req.data || {}))).slice(0, 40);
@@ -211,6 +212,9 @@ var API = {
   attendGet: function (d, u) { return attendGet_(d); },
   attendSave: function (d, u) { return locked_(function () { return attendSave_(d, u); }); },
   attendReport: function (d, u) { return attendReport_(d); },
+  mistakes: function (d, u) { admin_(u); return mistakes_(d); },
+  mistakeAdd: function (d, u) { admin_(u); return locked_(function () { return mistakeAdd_(d, u); }); },
+  mistakeDel: function (d, u) { admin_(u); return locked_(function () { return mistakeDel_(d, u); }); },
   taskAdd: function (d, u) { return locked_(function () { return taskAdd_(d, u); }); },
   taskDone: function (d, u) { return locked_(function () { return taskDone_(d, u); }); },
   users: function (d, u) { admin_(u); return rows_(CFG.USERS).map(function (x) { return { id: x.id, name: x.name, role: x.role, active: String(x.active) === 'true', created: x.created, lastSeen: x.lastSeen }; }); },
@@ -1902,6 +1906,47 @@ function attendReport_(d) {
   var md = meetDays_(), acts = {};
   Object.keys(days).forEach(function (k) { acts[k] = md[k] ? md[k].activities : []; });
   return { days: Object.keys(days).sort(function (a, b) { return parseDate_(a) - parseDate_(b); }), rows: rows.map(function (x) { return { date: x.date, name: x.name, status: x.status }; }), activities: acts };
+}
+
+/* ------------------------------------------------------- recording mistakes */
+// Admin-only list of recording mistakes by resident (Dr. Abood 25/12: "اعطي تنبيه للمقيم اللي بيغلط").
+var MISTAKE_TYPES_ = ['نوع دخول غلط', 'تاريخ دخول غلط', 'حالة ما انسجلت بالبرنامج', 'ملاحظة يومية ناقصة', 'عملية ما انسجلت', 'خروج ناقص أو غلط', 'تشخيص غلط', 'بيانات إجبارية ناقصة', 'غير ذلك'];
+function mistakeSheet_() {
+  var ss = ss_(), sh = ss.getSheetByName('APP_MISTAKES');
+  if (!sh) {
+    sh = ss.insertSheet('APP_MISTAKES');
+    sh.getRange(1, 1, 1, APP_TABS.APP_MISTAKES.length).setValues([APP_TABS.APP_MISTAKES]).setFontWeight('bold');
+    sh.setFrozenRows(1); sh.getRange('B:B').setNumberFormat('@'); sh.hideSheet();
+  }
+  return sh;
+}
+function mistakeRows_() {
+  var v = mistakeSheet_().getDataRange().getDisplayValues();
+  return v.slice(1).map(function (r, i) { return { row: i + 2, id: r[0], date: longDate_(r[1]), resident: r[2], patient: r[3], type: r[4], details: r[5], by: r[6], at: r[7] }; })
+    .filter(function (x) { return x.id && x.resident; });
+}
+function mistakes_(d) {
+  var from = parseDate_((d && d.from) || '01/01/2000'), to = parseDate_((d && d.to) || today_());
+  var rows = mistakeRows_().filter(function (x) { var t = parseDate_(x.date); return t && t >= from && t <= to; })
+    .sort(function (a, b) { return parseDate_(b.date) - parseDate_(a.date); });
+  return { rows: rows, types: MISTAKE_TYPES_, residents: attendRoster_() };
+}
+function mistakeAdd_(d, u) {
+  req_(d.resident, 'اسم المقيم'); req_(d.type, 'نوع الغلط');
+  var dt = String(d.date || today_()).trim(), t = parseDate_(dt);
+  if (!t) throw new Error('التاريخ مش مفهوم');
+  if (t > parseDate_(today_())) throw new Error('التاريخ ما بصير يكون بالمستقبل');
+  var id = 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+  mistakeSheet_().appendRow([id, longDate_(dt), String(d.resident).trim(), String(d.patient || '').trim(), String(d.type).trim(), String(d.details || '').trim(), u.name, now_()]);
+  log_(u, 'mistake', String(d.patient || ''), d.resident + ': ' + d.type + (d.details ? ' (' + d.details + ')' : ''));
+  return { id: id };
+}
+function mistakeDel_(d, u) {
+  var sh = mistakeSheet_(), x = mistakeRows_().filter(function (r) { return r.id === d.id; })[0];
+  if (!x) throw new Error('الغلط مش موجود');
+  sh.deleteRow(x.row);
+  log_(u, 'mistake deleted', x.patient, x.resident + ': ' + x.type + ' ' + x.date);
+  return true;
 }
 
 /* ------------------------------------------------------------------- meta */

@@ -464,6 +464,12 @@ t('waitlist read with D/M dates', () => { const w = call('waitlist'); assert.equ
     assert.equal(call('attendReport', {}).activities['12/12/2026'][0].type, 'M&M');
   });
   t('attendance: report by doctor and day', () => { const r = call('attendReport', {}); assert.deepEqual(r.days, ['12/12/2026']); assert(r.rows.some(x => x.name === 'ضيف زائر')); });
+  { const m = call('mistakeAdd', { resident: 'د. محمد', date: '12/12/2026', patient: 'عبد الله', type: 'نوع دخول غلط', details: 'Tracheostomy case admitted as new' });
+    t('mistakes: admin records one, listed by resident', () => { const r = call('mistakes', {}); assert.equal(r.rows.length, 1); assert.equal(r.rows[0].resident, 'د. محمد'); assert(r.types.length > 3); });
+    t('mistakes: future date refused', () => assert(/المستقبل/.test(fail('mistakeAdd', { resident: 'x', type: 'غير ذلك', date: '1/1/2030' }))));
+    t('mistakes: resident cannot see them', () => assert.equal(g.call('mistakes', {}, L2.token).ok, false));
+    call('mistakeDel', { id: m.id });
+    t('mistakes: delete', () => assert.equal(call('mistakes', {}).rows.length, 0)); }
 }
 
 console.log(`\n${n} tests passed`);
