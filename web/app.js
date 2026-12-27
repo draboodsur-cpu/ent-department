@@ -703,7 +703,7 @@ function notePrefill(p, dateStr) {
   const od = op ? pd(op.date) : (p.opDone ? pd(p.opDone) : null);
   if (od && nd >= od) {
     const n = daysBetween(od, nd);
-    const sl = String(lastLine(c[K.SURG]) || '').replace(/^\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*:?\s*(Done:)?\s*/i, '').replace(/\.?\s*Surgeon:.*$/i, '').replace(/\s*\(ICD-9 [^)]*\)/g, '').trim();
+    const sl = String(lastLine(c[K.SURG]) || '').replace(/^\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*:?\s*(Done\s*(\([^)]*\))?\s*:)?\s*/i, '').replace(/\.?\s*Surgeon:.*$/i, '').replace(/\s*\(ICD-9 [^)]*\)/g, '').trim();
     const what = op ? op.procedures.map(x => x.replace(/\s*\(ICD-9 [^)]*\)/, '')).join(', ') : (sl || 'operation');
     if (n >= 1) return ordinal(n) + ' day post ' + what + ' (' + od.getDate() + '/' + (od.getMonth() + 1) + ') as a case of ' + dx + '. ';
   }
