@@ -864,6 +864,27 @@ function operation_(d, u) {
   if (d.biopsy) req_(d.specimen, 'نوع العينة');
   var list = procs.join(', ');
   var line = shortDate_(d.date) + ' Done: ' + list + '. Surgeon: ' + d.surgeon + (d.assistant ? ', assistant: ' + d.assistant : '') + '.';
+  // A second record for the same day by the same doctor within 30 minutes, sharing a procedure, is a correction of the
+  // first (29/12: "Tracheostomy, Temporary tracheostomy" then "Temporary tracheostomy" a minute later): it replaces it.
+  m.ops = m.ops || [];
+  var key = function (x) { var c = String(x).match(/\(ICD-9 ([^)]+)\)/); return c ? 'c' + c[1] : 'n' + norm_(x).toLowerCase(); };
+  var mine = {}; procs.forEach(function (x) { mine[key(x)] = 1; });
+  var stamp = function (x) { var t = String(x || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2})/); return t ? parseDate_(t[0]) + (Number(t[4]) * 60 + Number(t[5])) * 6e4 : null; };
+  var minsAgo = function (at) { var a = stamp(at); return a === null ? 1e9 : (stamp(now_()) - a) / 6e4; };
+  var prevI = -1;
+  m.ops.forEach(function (o, i) { if (parseDate_(o.date) === odT && o.by === u.name && minsAgo(o.at) <= 30 && (o.procedures || []).some(function (x) { return mine[key(x)]; })) prevI = i; });
+  if (prevI >= 0) {
+    var po = m.ops[prevI];
+    var pline = po.line || (shortDate_(po.date) + ' Done: ' + po.procedures.join(', ') + '. Surgeon: ' + po.surgeon + (po.assistant ? ', assistant: ' + po.assistant : '') + '.');
+    var sc = f.sh.getRange(f.row, C.SURG), sl = sc.getDisplayValue().split('\n'), si = sl.lastIndexOf(pline);
+    if (si >= 0) { sl.splice(si, 1); sc.setValue(sl.join('\n')); }
+    var pplain = po.procedures.map(function (x) { return x.replace(/\s*\(ICD-9 [^)]*\)/, ''); }).join(', ');
+    var kc = f.sh.getRange(f.row, C.PROGRESS), kn = splitNotes_(kc.getDisplayValue()), head = longDate_(po.date) + '  Day 0 post ' + pplain;
+    var ki = -1; kn.forEach(function (n, i) { if (ki < 0 && n.indexOf(head) === 0) ki = i; });
+    if (ki >= 0) { kn.splice(ki, 1); if (kn.length) setProgressRich_(kc, kn[0], kn.slice(1).join('\n\n')); else kc.setValue(''); }
+    m.ops.splice(prevI, 1);
+    log_(u, 'operation corrected', f.name, 'replaced: ' + pline);
+  }
   appendLine_(f.sh.getRange(f.row, C.SURG), line);
   var plain = procs.map(function (x) { return x.replace(/\s*\(ICD-9 [^)]*\)/, ''); }).join(', ');
   var note = longDate_(d.date) + '  Day 0 post ' + plain + (d.anesthesia ? ' under ' + d.anesthesia : '') + '.' +
@@ -877,9 +898,8 @@ function operation_(d, u) {
     sheet_(CFG.BX).appendRow([c[C.NAME - 1], c[C.AGE - 1], c[C.ID - 1], c[C.MOBILE - 1], c[C.DX - 1], list, d.specimen,
       longDate_(d.date), 'Pending', '', '', '', '', d.id]);
   }
-  m.ops = m.ops || [];
   m.ops.push({ date: d.date, procedures: procs, surgeon: d.surgeon, assistant: d.assistant || '', biopsy: !!d.biopsy,
-    specimen: d.specimen || '', by: u.name, at: now_() });
+    specimen: d.specimen || '', by: u.name, at: now_(), line: line });
   m.opDone = d.date;
   m.biopsyAnswered = true;
   delete m.opCancelled;
