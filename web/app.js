@@ -98,8 +98,10 @@ function daysBetween(a, b) { return Math.round((b - a) / 86400000); }
 function isoToDmy(v) { const m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + '/' + (+m[2]) + '/' + m[1] : v; }
 function dmyToIso(v) { const d = pd(v); return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; }
 function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
-function lastDateIn(text) { let best = null; String(text || '').replace(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/g, (m, d, mo, y) => { const dt = new Date(+(y || today().getFullYear()), +mo - 1, +d); if (!best || dt > best) best = dt; return m; }); return best; }
-function firstDateIn(text) { const m = String(text || '').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/); return m ? new Date(+(m[3] || today().getFullYear()), +m[2] - 1, +m[1]) : null; }
+function lastDateIn(text) { let best = null; String(text || '').replace(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/g, (m, d, mo, y) => { const dt = y ? new Date(+y, +mo - 1, +d) : dmNear(+d, +mo); if (!best || dt > best) best = dt; return m; }); return best; }
+function firstDateIn(text) { const m = String(text || '').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/); return m ? (m[3] ? new Date(+m[3], +m[2] - 1, +m[1]) : dmNear(+m[1], +m[2])) : null; }
+// a day/month with no year: the year that puts it nearest to today (1/1 written on 31/12 is next year)
+function dmNear(d, mo) { const t = today(); let dt = new Date(t.getFullYear(), mo - 1, d); if (dt - t > 182 * 864e5) dt = new Date(t.getFullYear() - 1, mo - 1, d); else if (t - dt > 182 * 864e5) dt = new Date(t.getFullYear() + 1, mo - 1, d); return dt; }
 function mainPlan(p) { const l = String(p || '').split('\n'); const m = l.find(x => /^MAIN PLAN:/i.test(x)); return m ? m.replace(/^MAIN PLAN:\s*/i, '') : (l[0] || ''); }
 function planUpdates(p) { return String(p || '').split('\n').filter(x => x && !/^MAIN PLAN:/i.test(x)); }
 // a blank line inside a note does not start a new note; only a blank line followed by a date does (same as the server)
