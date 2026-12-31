@@ -639,7 +639,7 @@ function dutiesOf(p) {
     });
   }
   // every day after admission needs its own note: list the missing days (last 10 days)
-  if (g !== 'trach' && !activeMeds(c[K.MEDS]).length) out.push({ t: 'خانة الأدوية فاضية' + (medsFromNotes(p).length ? ' (في أدوية مكتوبة بالملاحظات)' : ''), red: true, a: [['meds', '💊 عبّي الأدوية']] });
+  if (g !== 'trach' && g !== 'ops' && g !== 'done' && !activeMeds(c[K.MEDS]).length) out.push({ t: 'خانة الأدوية فاضية' + (medsFromNotes(p).length ? ' (في أدوية مكتوبة بالملاحظات)' : ''), red: true, a: [['meds', '💊 عبّي الأدوية']] });
   // tracheostomy cases are followed in ICU by their own team: no daily-note duties for them (his rule 16/12)
   const doa = pd(c[K.DOA]);
   if (doa && g !== 'trach') {
@@ -806,7 +806,7 @@ function renderWard() {
     let inner = list.length ? '' : `<div class="empty" style="padding:10px">لا يوجد</div>`;
     if (g.key === 'ops') {
       const subs = {};
-      list.forEach(p => { const sd = scheduledOpDate(p); const k = (p.section === 'wafd' ? 'وفد' : 'القسم') + (sd ? ' · ' + sd.getDate() + '/' + (sd.getMonth() + 1) : ''); (subs[k] = subs[k] || []).push(p); });
+      list.forEach(p => { const sd = scheduledOpDate(p); const k = (p.section === 'wafd' ? 'عمليات الوفد' : 'عمليات') + (sd ? ' · ' + ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'][sd.getDay()] + ' ' + sd.getDate() + '/' + (sd.getMonth() + 1) : ''); (subs[k] = subs[k] || []).push(p); });
       inner += Object.keys(subs).map(k => `<div class="mut" style="font-size:12px;font-weight:600;margin:6px 4px">${esc(k)}</div><div class="grid2">${subs[k].map(pcard).join('')}</div>`).join('');
     } else inner += `<div class="grid2">${list.map(pcard).join('')}</div>`;
     body += `<div class="secH"><b><span class="dot" style="background:${g.color}"></span>${g.title}${g.sub ? `<small>· ${g.sub}</small>` : ''}</b><span class="cnt">${list.length}</span></div>${inner}`;
