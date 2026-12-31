@@ -230,7 +230,7 @@ function alertsOf(p) {
   // tracheostomy change
   if (p.section === 'trach') {
     const s = c[K.SURG] + '\n' + c[K.PROGRESS] + '\n' + c[K.DX] + '\n' + c[K.HX];
-    const changes = [...s.matchAll(/(\d{1,2}\/\d{1,2}(?:\/\d{4})?)[^\n]{0,60}(tube change|changed|trach(?:eostomy)? change|تغيير)/gi)].map(m => firstDateIn(m[1])).filter(Boolean);
+    const changes = [...s.matchAll(/(\d{1,2}\/\d{1,2}(?:\/\d{4})?)[^\n]{0,200}(tube change|changed|trach(?:eostomy)? change|replacement of trach|97\.23|تغيير)/gi)].map(m => firstDateIn(m[1])).filter(Boolean);
     let base = changes.sort((a, b) => b - a)[0];
     let first = false;
     if (!base) { const tm = s.match(/tracheostomy[^\n]{0,30}?(\d{1,2}\/\d{1,2}\/\d{4})|(\d{1,2}\/\d{1,2}(?:\/\d{4})?)[^\n]{0,20}tracheostomy/i); base = tm ? firstDateIn(tm[1] || tm[2]) : pd(c[K.DOA]); first = true; }
